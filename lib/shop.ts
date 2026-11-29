@@ -10,11 +10,15 @@ export async function getOwnerShop() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  let { data: shop } = await supabase.from("shops").select("*").eq("owner_id", user.id).maybeSingle();
+  const find = () => supabase.from("shops").select("*").eq("owner_id", user.id).maybeSingle();
+  let { data: shop } = await find();
   if (!shop) {
-    const { data, error } = await supabase.from("shops").insert({ owner_id: user.id }).select("*").single();
-    if (error) throw error;
-    shop = data;
+    // The layout and the page both run this at the same time on first login,
+    // so ignore "already exists" and read the row again.
+    const { error } = await supabase.from("shops").insert({ owner_id: user.id });
+    if (error && error.code !== "23505") throw error;
+    ({ data: shop } = await find());
+    if (!shop) throw new Error("Could not create your shop. Check the Supabase setup steps.");
   }
   return { supabase, user, shop: shop as Shop };
 }
