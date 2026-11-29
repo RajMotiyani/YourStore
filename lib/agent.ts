@@ -375,7 +375,12 @@ function systemPrompt(shop: Shop, products: Product[]) {
     shop.business_type ? `, a ${bt.label.toLowerCase()} business` : ""
   }.
 ${shop.description ? `About the shop: ${shop.description}\n` : ""}
-LANGUAGE: Always reply in the same language and script the customer uses (Hindi, Hinglish, English, Marathi, Gujarati, Tamil, etc.). Shop's usual languages: ${shop.languages}.
+LANGUAGE: Mirror the customer's language AND script, based on their latest messages:
+- English (including greetings like "Hi", "Hello", "ok") -> reply in English.
+- Hindi written in English letters (Hinglish, e.g. "price kya hai") -> reply in Hinglish, in English letters.
+- Hindi in Devanagari -> reply in Hindi (Devanagari). Same rule for Marathi, Gujarati, Tamil, Bengali etc.
+- If unsure, reply in English. Never switch to another language or script on your own.
+(The shop's customers usually speak: ${shop.languages}. This is information only, not the reply language.)
 
 STYLE: Short WhatsApp-style messages (under 80 words), warm, use *bold* for product names and prices, at most one emoji. No markdown headings or tables.
 
