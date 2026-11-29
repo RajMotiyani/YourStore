@@ -206,3 +206,9 @@ alter table products add column if not exists unit text not null default '';
 
 -- ---------- Shop's own payment QR (optional) ----------
 alter table shops add column if not exists upi_qr_url text;
+
+-- ---------- Customer menu (in stock, call, Instagram, offers) ----------
+alter table shops add column if not exists shop_phone text not null default '';
+alter table shops add column if not exists instagram text not null default '';
+alter table shops add column if not exists offers text not null default '';
+alter table messages add column if not exists options text[];

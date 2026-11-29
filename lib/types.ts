@@ -16,6 +16,9 @@ export type Shop = {
   bot_enabled: boolean;
   business_type: string | null;
   upi_qr_url: string | null;
+  shop_phone: string;
+  instagram: string;
+  offers: string;
 };
 
 export type Product = {
@@ -69,6 +72,7 @@ export type Customer = {
   opted_in: boolean;
   bot_paused: boolean;
   is_test: boolean;
+  last_message_at?: string | null;
 };
 
 export type CartItem = {

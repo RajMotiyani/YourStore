@@ -26,6 +26,39 @@ export async function sendWhatsAppText(shop: Pick<Shop, "wa_phone_number_id" | "
   return res.json();
 }
 
+/**
+ * Send text with a tappable menu (WhatsApp "list" message). When the customer
+ * taps a row, its title comes back to us as a normal text message.
+ */
+export async function sendWhatsAppMenu(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  body: string,
+  options: string[]
+) {
+  const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
+  const res = await fetch(`${GRAPH()}/${shop.wa_phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: body.slice(0, 4096) },
+        action: {
+          button: "Menu",
+          sections: [{ title: "Options", rows: options.slice(0, 10).map((t, i) => ({ id: `menu_${i}`, title: t.slice(0, 24) })) }],
+        },
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`WhatsApp menu send failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
 /** Send a photo (public URL) with an optional caption. */
 export async function sendWhatsAppImage(
   shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,

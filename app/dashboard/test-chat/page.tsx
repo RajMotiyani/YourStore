@@ -12,7 +12,7 @@ export default async function TestChatPage() {
     .eq("wa_number", TEST_NUMBER)
     .maybeSingle();
   const { data: messages } = customer
-    ? await supabase.from("messages").select("id, role, body, created_at, image_url").eq("customer_id", customer.id).order("created_at")
+    ? await supabase.from("messages").select("*").eq("customer_id", customer.id).order("created_at")
     : { data: [] };
 
   return (

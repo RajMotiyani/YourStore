@@ -4,6 +4,7 @@ import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
+import { isMenuRequest, matchMenu, menuAnswer, menuOptions } from "./menu";
 import { availableQty, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
@@ -392,6 +393,10 @@ SHOP RULES:
 - ${dw[0].toUpperCase() + dw.slice(1)} areas: ${shop.delivery_areas || "ask the owner if unsure"}
 - Hours: ${shop.hours || "not specified"}
 ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}` : ""}
+${shop.shop_phone ? `- Shop phone (for calls): ${shop.shop_phone}` : ""}
+${shop.instagram ? `- Instagram: ${shop.instagram}` : ""}
+${shop.offers ? `- Current offers (you may tell customers about them, but cart totals do not apply discounts automatically; if asked, say the shop applies the offer when confirming): ${shop.offers}` : ""}
+- A menu of buttons (see items in stock, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
 
 HOW TO SELL:
 1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
@@ -464,8 +469,11 @@ export async function handleCustomerMessage(opts: {
   customer: Customer;
   text: string | null;
   waMessageId?: string;
-}): Promise<{ reply: string; photos: Photo[] } | null> {
+}): Promise<{ reply: string; photos: Photo[]; options: string[] } | null> {
   const { shop, customer, waMessageId } = opts;
+  // A new conversation = first message ever, or the first after 12 quiet hours.
+  const newChat =
+    !customer.last_message_at || Date.now() - new Date(customer.last_message_at).getTime() > 12 * 3600_000;
   const text = opts.text ?? "[customer sent a non-text message]";
 
   const { error } = await db()
@@ -479,7 +487,16 @@ export async function handleCustomerMessage(opts: {
 
   let reply: string;
   let photos: Photo[] = [];
-  if (opts.text === null) {
+  let options: string[] = [];
+  const choice = opts.text ? matchMenu(opts.text) : null;
+  if (choice) {
+    const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150);
+    reply = menuAnswer(choice, shop, products ?? []);
+    options = menuOptions(shop);
+  } else if (opts.text && isMenuRequest(opts.text)) {
+    reply = "What would you like to do? Tap an option below 👇";
+    options = menuOptions(shop);
+  } else if (opts.text === null) {
     const { data: pending } = await db()
       .from("orders")
       .select("order_number, total")
@@ -504,17 +521,25 @@ export async function handleCustomerMessage(opts: {
   } else {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
+      if (newChat) options = menuOptions(shop);
     } catch (e) {
       console.error("[agent] failed:", e);
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
     }
   }
 
-  await db().from("messages").insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: reply });
+  const botRow = { shop_id: shop.id, customer_id: customer.id, role: "bot", body: reply };
+  const { error: saveErr } = await db()
+    .from("messages")
+    .insert(options.length ? { ...botRow, options } : botRow);
+  if (saveErr && options.length) {
+    console.warn("[agent] could not save menu options (did you run 006_quick_menu.sql?)", saveErr.message);
+    await db().from("messages").insert(botRow);
+  }
   for (const ph of photos) {
     await db()
       .from("messages")
       .insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: ph.caption, image_url: ph.url });
   }
-  return { reply, photos };
+  return { reply, photos, options };
 }

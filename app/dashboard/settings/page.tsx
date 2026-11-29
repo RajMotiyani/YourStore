@@ -29,6 +29,23 @@ export default async function SettingsPage() {
         </div>
 
         <div className="card">
+          <h2 style={{ marginTop: 0 }}>Customer menu</h2>
+          <p className="muted">
+            When a customer starts a chat (or types <b>menu</b>), the bot shows buttons: See items in stock, Offers, Call the
+            shop and Instagram page. A button only appears once you fill in its box below.
+          </p>
+          <div className="grid">
+            <div className="field"><label>Shop phone number (for the Call button)</label><input name="shop_phone" defaultValue={shop.shop_phone ?? ""} placeholder="9876543210" /></div>
+            <div className="field"><label>Instagram page</label><input name="instagram" defaultValue={shop.instagram ?? ""} placeholder="@yourshop or instagram.com/yourshop" /></div>
+          </div>
+          <div className="field">
+            <label>Current offers (leave empty to hide the Offers button)</label>
+            <textarea name="offers" defaultValue={shop.offers ?? ""} placeholder={"Diwali sale: 10% off on all suits till 5 Nov\nFree delivery above ₹1,500"} />
+          </div>
+          <p className="muted">Offers are shown to customers as written. Order totals don&apos;t apply the discount automatically yet, so adjust the price when you confirm.</p>
+        </div>
+
+        <div className="card">
           <h2 style={{ marginTop: 0 }}>Delivery and payment</h2>
           <div className="grid">
             <div className="field"><label>Delivery fee (₹)</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>

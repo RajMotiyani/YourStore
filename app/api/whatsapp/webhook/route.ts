@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { parseIncoming, sendWhatsAppImage, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
+import { parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
 import type { Shop } from "@/lib/types";
 
@@ -68,12 +68,26 @@ async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
   const customer = await getOrCreateCustomer(shop.id, msg.from, msg.name);
   const result = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
   if (!result) return;
-  await sendWhatsAppText(shop, msg.from, result.reply);
+  const withMenu = result.options.length > 0 && result.photos.length === 0;
+  if (withMenu) {
+    try {
+      await sendWhatsAppMenu(shop, msg.from, result.reply, result.options);
+    } catch (e) {
+      console.warn("[webhook] menu not sent, sending text:", (e as Error).message);
+      await sendWhatsAppText(shop, msg.from, result.reply);
+    }
+  } else {
+    await sendWhatsAppText(shop, msg.from, result.reply);
+  }
   for (const photo of result.photos) {
     try {
       await sendWhatsAppImage(shop, msg.from, photo.url, photo.caption);
     } catch (e) {
       console.warn("[webhook] photo not sent:", (e as Error).message);
     }
+  }
+  // Photos went out after the text: put the menu last so it stays at the bottom.
+  if (result.options.length > 0 && !withMenu) {
+    await sendWhatsAppMenu(shop, msg.from, "Anything else? 👇", result.options).catch(() => {});
   }
 }

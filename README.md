@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql` and `005_payment_qr.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql` and `006_quick_menu.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -187,3 +187,9 @@ Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup
 | "Photo upload failed" | Run `supabase/002_product_photos.sql` in the Supabase SQL Editor |
 | Bot says "not enough stock" for everything | Run `supabase/003_stock_and_options.sql` |
 | Dashboard redirects to login forever | Supabase URL/keys wrong, or email not confirmed |
+
+## Customer menu
+
+When a customer starts a chat (first message, or first after 12 quiet hours) or types **menu**, the bot adds tappable options:
+See items in stock, Offers, Call the shop, Instagram page. On WhatsApp they appear under a **Menu** button; in Test the bot they are buttons under the reply.
+Fill in the shop phone, Instagram and offers in **Settings > Customer menu**; a button only shows once its box is filled. The answers come straight from your settings and catalogue, so they're instant and don't use the AI.

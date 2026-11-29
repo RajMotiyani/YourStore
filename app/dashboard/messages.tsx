@@ -1,4 +1,4 @@
-export type Msg = { id: string; role: string; body: string; created_at: string; image_url?: string | null; typing?: boolean };
+export type Msg = { id: string; role: string; body: string; created_at: string; image_url?: string | null; options?: string[] | null; typing?: boolean };
 
 const WHO: Record<string, string> = { customer: "Customer", bot: "Bot", owner: "You" };
 
