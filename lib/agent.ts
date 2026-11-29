@@ -532,7 +532,10 @@ export async function handleCustomerMessage(opts: {
   } else {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
-      if (newChat || isGreeting(opts.text)) options = menuOptions(shop);
+      if (newChat || isGreeting(opts.text)) {
+        options = menuOptions(shop);
+        reply += "\n\nTap an option below, or type *menu* any time to see them again.";
+      }
     } catch (e) {
       console.error("[agent] failed:", e);
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
