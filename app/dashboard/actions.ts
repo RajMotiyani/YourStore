@@ -25,6 +25,7 @@ export async function saveSettings(form: FormData) {
     owner_whatsapp: digits(str(form, "owner_whatsapp")),
     wa_phone_number_id: str(form, "wa_phone_number_id") || null,
     bot_enabled: form.get("bot_enabled") === "on",
+    business_type: str(form, "business_type") || null,
   };
   // Only replace the token when a new one is typed (we never show the saved one).
   const token = str(form, "wa_access_token");
@@ -47,25 +48,34 @@ export async function saveProduct(form: FormData) {
     price: Number(str(form, "price")) || 0,
     in_stock: form.get("in_stock") === "on",
     stock_qty: str(form, "stock_qty") === "" ? null : Math.max(0, parseInt(str(form, "stock_qty"), 10) || 0),
+    unit: str(form, "unit"),
   } as Record<string, unknown>;
   if (!row.name) throw new Error("Product name is required");
 
-  // Options: one per line, "Red, 2" (2 in stock) or just "Red" (unlimited).
+  // Options table: rows opt_name_N / opt_stock_N / opt_price_N / opt_photo_N.
+  // opt_old_N carries the row's previous name so its photo survives a rename.
   let oldVariants: Variant[] = [];
   if (id) {
     const { data } = await supabase.from("products").select("variants").eq("id", id).single();
     oldVariants = (data?.variants as Variant[]) ?? [];
   }
+  const num = (v: string) => (v === "" || isNaN(Number(v)) ? null : Math.max(0, Number(v)));
   const variants: Variant[] = [];
-  for (const line of str(form, "variants").split(/\r?\n/)) {
-    const m = line.trim().match(/^(.*?)(?:\s*[,|:]\s*(\d+))?$/);
-    const name = m?.[1]?.trim();
+  for (let n = 0; n < 50; n++) {
+    if (!form.has(`opt_name_${n}`)) break;
+    const name = str(form, `opt_name_${n}`);
     if (!name || variants.some((v) => v.name.toLowerCase() === name.toLowerCase())) continue;
-    const old = oldVariants.find((v) => v.name.toLowerCase() === name.toLowerCase());
+    const old = oldVariants.find((v) => v.name === (str(form, `opt_old_${n}`) || name));
     let image_url = old?.image_url ?? "";
-    const vPhoto = form.get(`variant_photo__${name}`);
+    const vPhoto = form.get(`opt_photo_${n}`);
     if (vPhoto instanceof File && vPhoto.size > 0) image_url = await uploadPhoto(supabase, user.id, vPhoto);
-    variants.push({ name, stock: m?.[2] !== undefined ? parseInt(m[2], 10) : null, image_url });
+    const stock = num(str(form, `opt_stock_${n}`));
+    variants.push({
+      name,
+      stock: stock === null ? null : Math.floor(stock),
+      price: num(str(form, `opt_price_${n}`)),
+      image_url,
+    });
   }
   row.variants = variants;
 

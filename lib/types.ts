@@ -14,6 +14,7 @@ export type Shop = {
   wa_phone_number_id: string | null;
   wa_access_token: string | null;
   bot_enabled: boolean;
+  business_type: string | null;
 };
 
 export type Product = {
@@ -28,10 +29,17 @@ export type Product = {
   /** null = unlimited. Ignored when the product has variants. */
   stock_qty: number | null;
   variants: Variant[];
+  unit: string;
 };
 
 /** A colour/size option. stock null = unlimited. */
-export type Variant = { name: string; stock: number | null; image_url?: string };
+export type Variant = { name: string; stock: number | null; price?: number | null; image_url?: string };
+
+/** Price of a product, or of one of its options if that option has its own price. */
+export function priceFor(p: Product, variant?: string | null): number {
+  const v = variant ? (p.variants ?? []).find((x) => x.name.toLowerCase() === variant.toLowerCase()) : undefined;
+  return v?.price !== null && v?.price !== undefined ? Number(v.price) : Number(p.price);
+}
 
 /** How many can be sold right now: null = unlimited, 0 = sold out. */
 export function availableQty(p: Product, variant?: string | null): number | null {

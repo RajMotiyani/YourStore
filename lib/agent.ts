@@ -3,7 +3,8 @@ import { supabaseAdmin } from "./supabase/admin";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, manualUpiText, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
-import { availableQty, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
+import { businessType } from "./businessTypes";
+import { availableQty, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
 
@@ -205,7 +206,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       items.push({
         product_id: p.id,
         name: variant ? `${p.name} (${variant})` : p.name,
-        price: Number(p.price),
+        price: priceFor(p, variant),
         qty,
         variant,
         note: args.note || undefined,
@@ -221,7 +222,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       if (!url) return `No photo available for ${p.name}. Describe it in words instead.`;
       if (ctx.photos.length >= 3) return "Photo limit reached for this reply.";
       const label = v ? `${p.name} (${v.name})` : p.name;
-      if (!ctx.photos.some((x) => x.url === url)) ctx.photos.push({ url, caption: `${label} - ${rupees(p.price)}` });
+      if (!ctx.photos.some((x) => x.url === url)) ctx.photos.push({ url, caption: `${label} - ${rupees(priceFor(p, v?.name))}` });
       const note = v && !v.image_url ? ` This is the main photo; tell the customer the ${v.name} option looks the same in a different colour/size.` : "";
       return `Photo of ${label} will be sent right after your message. Don't paste any link.${note}`;
     }
@@ -250,7 +251,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       for (const i of cart.items) {
         const p = products.find((x) => x.id === i.product_id);
         if (!p || availableQty(p, i.variant) === 0) return `Error: ${i.name} is sold out now. Remove it first.`;
-        items.push({ ...i, price: Number(p.price) });
+        items.push({ ...i, price: priceFor(p, i.variant) });
       }
       // Take the stock now so nobody else can buy the same last pieces.
       const reserved: CartItem[] = [];
@@ -335,37 +336,51 @@ function systemPrompt(shop: Shop, products: Product[]) {
       const avail = availableQty(p);
       const stock = avail === 0 ? "SOLD OUT" : avail === null ? "available" : `${avail} left`;
       const opts = (p.variants ?? []).length
-        ? ` | options: ${p.variants.map((v) => `${v.name}${stockLabel(availableQty(p, v.name)) ? ` (${stockLabel(availableQty(p, v.name))})` : ""}`).join(", ")}`
+        ? ` | options: ${p.variants
+            .map((v) => {
+              const extra = [
+                v.price !== null && v.price !== undefined ? rupees(v.price) : "",
+                stockLabel(availableQty(p, v.name)),
+              ].filter(Boolean);
+              return `${v.name}${extra.length ? ` (${extra.join(", ")})` : ""}`;
+            })
+            .join("; ")}`
         : "";
       const photo = p.image_url || (p.variants ?? []).some((v) => v.image_url) ? " | has photo" : "";
-      return `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${stock}${opts}${photo}${
+      return `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""} | ${stock}${opts}${photo}${
         p.description ? ` | ${p.description}` : ""
       }`;
     })
     .join("\n");
-  return `You are the friendly WhatsApp sales assistant for "${shop.name}"${shop.city ? ` in ${shop.city}` : ""}.
+  const bt = businessType(shop.business_type);
+  const dw = bt.deliveryWord;
+  const asks = bt.orderQuestions.length ? `\n   Also collect: ${bt.orderQuestions.join("; ")}. Save these in the item note or delivery notes.` : "";
+  return `You are the friendly WhatsApp sales assistant for "${shop.name}"${shop.city ? ` in ${shop.city}` : ""}${
+    shop.business_type ? `, a ${bt.label.toLowerCase()} business` : ""
+  }.
 ${shop.description ? `About the shop: ${shop.description}\n` : ""}
 LANGUAGE: Always reply in the same language and script the customer uses (Hindi, Hinglish, English, Marathi, Gujarati, Tamil, etc.). Shop's usual languages: ${shop.languages}.
 
 STYLE: Short WhatsApp-style messages (under 80 words), warm, use *bold* for product names and prices, at most one emoji. No markdown headings or tables.
 
-CATALOGUE (the ONLY things you can sell; never invent products, prices, discounts or stock):
+CATALOGUE (the ONLY things you can sell; never invent products, prices, discounts or stock). An option's own price replaces the main price:
 ${catalogue || "(no products yet; apologise and hand over to the owner)"}
 
 SHOP RULES:
-- Delivery fee: ${rupees(Number(shop.delivery_fee) || 0)}
-- Delivery areas: ${shop.delivery_areas || "ask the owner if unsure"}
+- ${dw[0].toUpperCase() + dw.slice(1)} fee: ${rupees(Number(shop.delivery_fee) || 0)}
+- ${dw[0].toUpperCase() + dw.slice(1)} areas: ${shop.delivery_areas || "ask the owner if unsure"}
 - Hours: ${shop.hours || "not specified"}
 ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}` : ""}
 
 HOW TO SELL:
 1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
-2. When the customer wants something, call add_to_cart. If the product has options (colour/size), ask which one first. Never sell SOLD OUT items or more than "N left".
-3. Collect name, delivery address and preferred date, then call set_delivery_details.
+2. When the customer wants something, call add_to_cart. If the product has options, ask which one first. Never sell SOLD OUT items or more than "N left".
+3. Collect name, ${dw} address and preferred date/time, then call set_delivery_details.${asks}
 4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
 5. Only after they confirm, call place_order and pass on the payment info exactly as the tool returns it.
 - Never calculate totals yourself; always use the numbers returned by tools.
-- If you cannot help (complaint, refund, custom order, unclear request after 2 tries, or they ask for a human), call handover_to_owner.`;
+- If you cannot help (complaint, refund, custom order, unclear request after 2 tries, or they ask for a human), call handover_to_owner.
+${bt.botTips ? `- ${bt.botTips}` : ""}`;
 }
 
 async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string; photos: Photo[] }> {

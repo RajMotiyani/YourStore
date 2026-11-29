@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql` and `supabase/003_stock_and_options.sql` once each.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql` and `004_shop_types.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -126,10 +126,24 @@ Going live needs Razorpay KYC and live keys (about 2% fee per payment).
 
 ---
 
+## Shop types
+
+In **Settings**, pick what kind of shop it is: bakery, clothing, grocery, laundry, restaurant or other. The catalogue form and the bot change to match:
+
+| Shop type | Catalogue shows | Bot also asks for |
+| --- | --- | --- |
+| Bakery and cakes | Sizes/weights with their own price; stock optional (made to order) | Size, eggless, message on cake, delivery date and time |
+| Clothing and boutique | Colours/sizes, each with stock and photo | Colour and size |
+| Grocery / kirana | Unit (per kg, per packet), pack sizes with price, stock | Quantities, delivery slot |
+| Laundry and dry cleaning | Service types (wash and iron, dry clean) with price, unit; no stock | Garments and count, pickup date, pickup address |
+| Restaurant / tiffin | Half/full portions with price; On/Paused for today | Portion, spice level, delivery time |
+
+To add a new kind of business, add an entry in `lib/businessTypes.ts`.
+
 ## Stock and options
 
 - **Stock quantity:** leave empty for unlimited (made-to-order items). When a customer confirms an order, stock goes down straight away, so two people can't buy the last piece. At 0 the item shows as sold out and the bot stops selling it.
-- **Options (colour, size):** one per line in the product form, e.g. `Red, 2` or `Free size` (no number = unlimited). Each option can have its own photo after you save the product once.
+- **Options (colour, size, weight, service type):** rows in the product form, each with optional stock and price. Each option can have its own photo after you save the product once.
 - **Cancelling an order** in the dashboard puts its items back in stock. Unpaid orders keep holding stock until you cancel them.
 
 ## How the bot stays accurate

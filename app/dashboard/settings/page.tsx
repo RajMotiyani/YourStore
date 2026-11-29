@@ -1,5 +1,6 @@
 import { getOwnerShop } from "@/lib/shop";
 import { saveSettings } from "../actions";
+import { BUSINESS_TYPE_LIST } from "@/lib/businessTypes";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
@@ -10,6 +11,13 @@ export default async function SettingsPage() {
       <form action={saveSettings}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Shop</h2>
+          <div className="field">
+            <label>What kind of shop is it? (changes the catalogue fields and how the bot sells)</label>
+            <select name="business_type" defaultValue={shop.business_type ?? ""} required>
+              <option value="" disabled>Choose one</option>
+              {BUSINESS_TYPE_LIST.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+          </div>
           <div className="grid">
             <div className="field"><label>Shop name</label><input name="name" defaultValue={shop.name} /></div>
             <div className="field"><label>City</label><input name="city" defaultValue={shop.city} /></div>
