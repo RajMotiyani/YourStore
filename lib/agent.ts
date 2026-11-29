@@ -86,6 +86,27 @@ export async function releaseItems(items: CartItem[]) {
   }
 }
 
+/**
+ * Take an order's items out of stock. Called once, when the order is paid.
+ * Returns the item that ran out if someone else bought the last pieces first.
+ */
+export async function takeStock(items: CartItem[]): Promise<{ ok: true } | { ok: false; item: string }> {
+  const taken: CartItem[] = [];
+  for (const i of items) {
+    const { data: ok, error } = await db().rpc("reserve_stock", { p_product: i.product_id, p_variant: i.variant ?? "", p_qty: i.qty });
+    if (error) console.error("[stock] reserve_stock failed (did you run 003_stock_and_options.sql?)", error);
+    if (error || !ok) {
+      await releaseItems(taken);
+      return { ok: false, item: i.name };
+    }
+    taken.push(i);
+  }
+  return { ok: true };
+}
+
+/** Statuses where the order's items have left the stock. */
+export const STOCK_TAKEN = ["paid", "preparing", "out_for_delivery", "delivered"];
+
 export async function notifyOwner(shop: Shop, text: string) {
   if (!shop.owner_whatsapp) return;
   try {
@@ -269,20 +290,12 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         if (!p || availableQty(p, i.variant) === 0) return `Error: ${i.name} is sold out now. Remove it first.`;
         items.push({ ...i, price: priceFor(p, i.variant) });
       }
-      // Take the stock now so nobody else can buy the same last pieces.
-      const reserved: CartItem[] = [];
+      // Stock is only taken when the order is paid (see takeStock). Here we just check it.
       for (const i of items) {
-        const { data: ok, error: rerr } = await db().rpc("reserve_stock", {
-          p_product: i.product_id,
-          p_variant: i.variant ?? "",
-          p_qty: i.qty,
-        });
-        if (rerr || !ok) {
-          await releaseItems(reserved);
-          if (rerr) console.error("[agent] reserve_stock failed (did you run 003_stock_and_options.sql?)", rerr);
-          return `Error: not enough stock left for ${i.name}. Tell the customer and offer a smaller quantity or another option.`;
-        }
-        reserved.push(i);
+        const p = products.find((x) => x.id === i.product_id)!;
+        const left = availableQty(p, i.variant);
+        if (left !== null && i.qty > left)
+          return `Error: only ${left} left of ${i.name}. Tell the customer and offer that many or another option.`;
       }
       const subtotal = cartTotal(items);
       const fee = Number(shop.delivery_fee) || 0;
@@ -299,10 +312,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         })
         .select("*")
         .single();
-      if (error) {
-        await releaseItems(reserved);
-        throw dbError(error);
-      }
+      if (error) throw dbError(error);
 
       if (razorpayEnabled()) {
         try {

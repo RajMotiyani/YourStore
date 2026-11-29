@@ -17,7 +17,30 @@ export type ToolCall = {
   id: string;
   type: "function";
   function: { name: string; arguments: string };
+  /** Gemini 3 "thought signature"; must be sent back with the call. */
+  extra_content?: { google?: { thought_signature?: string } };
 };
+
+/**
+ * Gemini 3 rejects a tool call in the history that has no thought signature
+ * (for example one made by Groq a moment earlier). Google's documented
+ * placeholder tells it to accept such calls. Other providers get the calls
+ * without Gemini's extra field.
+ */
+const SKIP_SIGNATURE = "skip_thought_signature_validator";
+export function forProvider(provider: string, messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((m) => {
+    if (m.role !== "assistant" || !m.tool_calls?.length) return m;
+    if (provider !== "gemini") {
+      return { ...m, tool_calls: m.tool_calls.map(({ extra_content: _drop, ...c }) => c) };
+    }
+    if (m.tool_calls.some((c) => c.extra_content?.google?.thought_signature)) return m;
+    return {
+      ...m,
+      tool_calls: m.tool_calls.map((c, i) => (i === 0 ? { ...c, extra_content: { google: { thought_signature: SKIP_SIGNATURE } } } : c)),
+    };
+  });
+}
 
 export type ToolDef = {
   type: "function";
@@ -124,7 +147,7 @@ async function tryTarget(t: Target, messages: ChatMessage[], tools: ToolDef[]): 
     res = await fetch(`${t.baseUrl}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${t.apiKey}`, "Content-Type": "application/json", ...t.headers },
-      body: JSON.stringify({ model: t.model, messages, tools, tool_choice: "auto", temperature: 0.3 }),
+      body: JSON.stringify({ model: t.model, messages: forProvider(t.provider, messages), tools, tool_choice: "auto", temperature: 0.3 }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {

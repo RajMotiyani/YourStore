@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { confirmationText, verifyRazorpaySignature } from "@/lib/payments";
 import { sendWhatsAppText } from "@/lib/whatsapp";
-import { notifyOwner } from "@/lib/agent";
+import { notifyOwner, takeStock } from "@/lib/agent";
 import { rupees } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -32,6 +32,9 @@ export async function POST(req: Request) {
 
   const shop = order.shops;
   const customer = order.customers;
+  const stock = await takeStock(order.items ?? []);
+  if (!stock.ok && !customer.is_test)
+    await notifyOwner(shop, `⚠️ Order #${order.order_number} was paid, but "${stock.item}" had already sold out. Please contact the customer.`);
   const thanks = confirmationText(order);
   if (!customer.is_test) {
     try {

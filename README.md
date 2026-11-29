@@ -160,9 +160,9 @@ To add a new kind of business, add an entry in `lib/businessTypes.ts`.
 
 ## Stock and options
 
-- **Stock quantity:** leave empty for unlimited (made-to-order items). When a customer confirms an order, stock goes down straight away, so two people can't buy the last piece. At 0 the item shows as sold out and the bot stops selling it.
+- **Stock quantity:** leave empty for unlimited (made-to-order items). Stock goes down only when an order is **paid** (Razorpay, or you mark it Paid). Items sitting in a cart or in an unpaid order don't hold stock. If two people pay for the last piece, the second payment warns you so you can offer another option or a refund. At 0 the item shows as sold out and the bot stops selling it.
 - **Options (colour, size, weight, service type):** rows in the product form, each with optional stock and price. Each option can have its own photo after you save the product once.
-- **Cancelling an order** in the dashboard puts its items back in stock. Unpaid orders keep holding stock until you cancel them.
+- **Cancelling a paid order** in the dashboard puts its items back in stock.
 
 ## How the bot stays accurate
 

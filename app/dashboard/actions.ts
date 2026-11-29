@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { confirmationText } from "@/lib/payments";
-import { getOrCreateCustomer, handleCustomerMessage, releaseItems } from "@/lib/agent";
+import { getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
 import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -179,8 +179,13 @@ export async function setOrderStatus(form: FormData) {
     .select("*, customers(wa_number, is_test)")
     .single();
 
-  // Cancelling puts the items back in stock.
-  if (order && status === "cancelled") await releaseItems(before.items ?? []);
+  // Stock goes down when the order is paid, and back up if a paid order is cancelled.
+  let stockWarning = "";
+  if (order && !STOCK_TAKEN.includes(before.status) && STOCK_TAKEN.includes(status)) {
+    const r = await takeStock(before.items ?? []);
+    if (!r.ok) stockWarning = r.item;
+  }
+  if (order && status === "cancelled" && STOCK_TAKEN.includes(before.status)) await releaseItems(before.items ?? []);
 
   const template = status === "paid" && order ? confirmationText(order) : CUSTOMER_UPDATE[status];
   if (order && template) {
@@ -195,6 +200,10 @@ export async function setOrderStatus(form: FormData) {
     }
   }
   revalidatePath("/dashboard");
+  if (stockWarning)
+    throw new Error(
+      `Order #${order?.order_number} is marked ${status}, but "${stockWarning}" was already sold out (someone else paid first). Stock was not changed. Contact the customer to offer another option or a refund.`
+    );
 }
 
 // ---------- chats ----------
