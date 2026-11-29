@@ -170,6 +170,8 @@ export async function setOrderStatus(form: FormData) {
   if (!before) throw new Error("Order not found");
   if (before.status === status) return;
   if (before.status === "cancelled") throw new Error("A cancelled order can't be reopened. Ask the customer to order again.");
+  if (status === "awaiting_payment" && STOCK_TAKEN.includes(before.status))
+    throw new Error("This order is already paid, so it can't go back to Awaiting payment. Cancel it instead if needed.");
   const patch: Record<string, unknown> = { status };
   if (status === "paid") patch.paid_at = new Date().toISOString();
   const { data: order } = await supabase
