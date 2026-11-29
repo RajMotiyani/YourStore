@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql` and `004_shop_types.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql` and `005_payment_qr.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -132,6 +132,17 @@ Going live needs Razorpay KYC and live keys (about 2% fee per payment).
 - Header: `Authorization: Bearer YOUR_CRON_SECRET`
 
 ---
+
+## How payment and confirmation work
+
+1. The customer confirms the cart. The bot creates the order as **Awaiting payment** and sends the payment details: a Razorpay link if Razorpay is set up, otherwise a **UPI QR code** with the exact amount (or the shop's own QR uploaded in Settings) plus the UPI ID.
+2. The bot never says "order confirmed" before payment.
+3. Payment is checked:
+   - **Razorpay:** automatic. The paid webhook marks the order Paid.
+   - **UPI QR / UPI ID:** the customer sends a screenshot, the bot thanks them and alerts the owner. The owner checks their UPI app and clicks **Mark paid and confirm** on the Orders page.
+4. Only then does the customer get "✅ Payment received. Your order #N is confirmed!"
+
+Note: WhatsApp can only show the generated QR when the app is deployed (it needs a public URL, `NEXT_PUBLIC_APP_URL`). On your own computer, the QR shows in **Test the bot**.
 
 ## Shop types
 

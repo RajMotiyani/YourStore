@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
+import { confirmationText } from "@/lib/payments";
 import { getOrCreateCustomer, handleCustomerMessage, releaseItems } from "@/lib/agent";
 import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
 
@@ -10,7 +11,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 // ---------- settings ----------
 
 export async function saveSettings(form: FormData) {
-  const { supabase, shop } = await getOwnerShop();
+  const { supabase, shop, user } = await getOwnerShop();
   const digits = (s: string) => s.replace(/\D/g, "");
   const update: Record<string, unknown> = {
     name: str(form, "name") || "My Shop",
@@ -28,6 +29,10 @@ export async function saveSettings(form: FormData) {
     business_type: str(form, "business_type") || null,
   };
   // Only replace the token when a new one is typed (we never show the saved one).
+  const qr = form.get("upi_qr");
+  if (qr instanceof File && qr.size > 0) update.upi_qr_url = await uploadPhoto(supabase, user.id, qr);
+  else if (form.get("remove_upi_qr") === "on") update.upi_qr_url = null;
+
   const token = str(form, "wa_access_token");
   if (token) update.wa_access_token = token;
   const { error } = await supabase.from("shops").update(update).eq("id", shop.id);
@@ -144,7 +149,7 @@ export async function importProducts(form: FormData) {
 // ---------- orders ----------
 
 const CUSTOMER_UPDATE: Partial<Record<OrderStatus, string>> = {
-  paid: "✅ Payment received for order #{n}. Thank you!",
+  paid: "", // uses confirmationText()
   preparing: "👩‍🍳 Your order #{n} is being prepared.",
   out_for_delivery: "🛵 Your order #{n} is out for delivery!",
   delivered: "🎉 Order #{n} delivered. Hope you love it! Reply anytime to order again.",
@@ -171,7 +176,7 @@ export async function setOrderStatus(form: FormData) {
   // Cancelling puts the items back in stock.
   if (order && status === "cancelled") await releaseItems(before.items ?? []);
 
-  const template = CUSTOMER_UPDATE[status];
+  const template = status === "paid" && order ? confirmationText(order) : CUSTOMER_UPDATE[status];
   if (order && template) {
     const text = template.replace("{n}", String(order.order_number));
     await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });

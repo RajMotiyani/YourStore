@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { verifyRazorpaySignature } from "@/lib/payments";
+import { confirmationText, verifyRazorpaySignature } from "@/lib/payments";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { notifyOwner } from "@/lib/agent";
 import { rupees } from "@/lib/types";
@@ -32,14 +32,14 @@ export async function POST(req: Request) {
 
   const shop = order.shops;
   const customer = order.customers;
-  const thanks = `✅ Payment of ${rupees(order.total)} received for order #${order.order_number}. Thank you! We'll update you when it's on the way.`;
+  const thanks = confirmationText(order);
   if (!customer.is_test) {
     try {
       await sendWhatsAppText(shop, customer.wa_number, thanks);
     } catch (e) {
       console.warn("[razorpay] customer notify failed", e);
     }
-    await notifyOwner(shop, `💰 Order #${order.order_number} is PAID (${rupees(order.total)}) by ${customer.name || "+" + customer.wa_number}.`);
+    await notifyOwner(shop, `💰 Order #${order.order_number} is PAID and confirmed (${rupees(order.total)}) by ${customer.name || "+" + customer.wa_number}.`);
   }
   await db.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: thanks });
   return NextResponse.json({ ok: true });

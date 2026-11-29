@@ -33,8 +33,46 @@ export function verifyRazorpaySignature(rawBody: string, signature: string | nul
   return expected.length === signature.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
 
-/** Text the customer sees when Razorpay is not set up: pay the shop's UPI ID directly. */
-export function manualUpiText(shop: Shop, order: Order) {
-  if (!shop.upi_id) return `The shop will share payment details for ${rupees(order.total)} shortly.`;
-  return `Please pay ${rupees(order.total)} by UPI to *${shop.upi_id}* (note: order #${order.order_number}) and send a screenshot here. The shop will confirm once it's received.`;
+/** Public base URL of the app ("" when only running on this computer). */
+export function appBase() {
+  const u = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  return u && !u.includes("your-app") ? u.replace(/\/$/, "") : "";
+}
+
+/** upi://pay link with the amount filled in. Any UPI app can read it from a QR code. */
+export function upiUri(shop: Shop, order: Order) {
+  // Keep the UPI ID as-is (some UPI apps don't decode %40 for "@").
+  const pa = shop.upi_id.trim().replace(/[^a-zA-Z0-9.\-_@]/g, "");
+  const enc = encodeURIComponent;
+  return `upi://pay?pa=${pa}&pn=${enc(shop.name.slice(0, 50))}&am=${Number(order.total).toFixed(2)}&cu=INR&tn=${enc(`Order ${order.order_number}`)}`;
+}
+
+/**
+ * Image the customer scans to pay: the shop's own uploaded QR if there is one,
+ * otherwise a QR we generate from the UPI ID with the exact amount.
+ */
+export function paymentQrUrl(shop: Shop, order: Order): string | null {
+  if (shop.upi_qr_url) return shop.upi_qr_url;
+  if (shop.upi_id) return `${appBase()}/api/pay/${order.id}/qr`;
+  return null;
+}
+
+/** What the customer is told after confirming the order. The order is NOT confirmed yet. */
+export function paymentInstructions(shop: Shop, order: Order) {
+  const amt = rupees(order.total);
+  if (order.payment_url) {
+    return `To confirm order #${order.order_number}, please pay *${amt}* here (UPI, cards, wallets):\n${order.payment_url}\n\nYour order is confirmed as soon as the payment goes through.`;
+  }
+  if (shop.upi_id || shop.upi_qr_url) {
+    return [
+      `To confirm order #${order.order_number}, please pay *${amt}* by UPI${shop.upi_id ? ` to *${shop.upi_id}*` : ""} (scan the QR code${shop.upi_id ? " or pay the UPI ID" : ""} from GPay, PhonePe, Paytm or any UPI app).`,
+      `After paying, please send the payment screenshot here. Your order is confirmed once the shop checks the payment. 🙏`,
+    ].join("\n\n");
+  }
+  return `Order #${order.order_number} for *${amt}* is reserved. The shop will send you payment details shortly, and your order is confirmed once the payment is received.`;
+}
+
+/** Sent when payment is received (Razorpay webhook or owner marks Paid). */
+export function confirmationText(order: Pick<Order, "order_number" | "total">) {
+  return `✅ Payment of ${rupees(order.total)} received. Your order #${order.order_number} is confirmed! 🎉\nWe'll update you when it's on the way.`;
 }

@@ -51,6 +51,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 <td>{rupees(o.total)}</td>
                 <td>
                   <span className={`pill ${o.status}`}>{STATUS_LABEL[o.status]}</span>
+                  {o.status === "awaiting_payment" && (
+                    <form action={setOrderStatus} style={{ marginTop: 6 }}>
+                      <input type="hidden" name="id" value={o.id} />
+                      <input type="hidden" name="status" value="paid" />
+                      <button title="Check your UPI app first. This confirms the order and tells the customer.">Mark paid and confirm</button>
+                    </form>
+                  )}
                   <form action={setOrderStatus} className="row" style={{ marginTop: 6 }}>
                     <input type="hidden" name="id" value={o.id} />
                     <select name="status" defaultValue={o.status} style={{ width: "auto" }}>

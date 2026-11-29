@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
-import { createPaymentLink, manualUpiText, razorpayEnabled } from "./payments";
+import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
 import { availableQty, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
@@ -169,7 +169,7 @@ const TOOLS: ToolDef[] = [
     function: {
       name: "place_order",
       description:
-        "Place the order. Only call after the customer has clearly confirmed the cart summary and total, and name + address are saved.",
+        "Create the order and send the customer the payment QR/link. The order is only confirmed after payment. Only call after the customer has clearly confirmed the cart summary and total, and name + address are saved.",
       parameters: { type: "object", properties: { confirm: { type: "boolean", description: "Always true." } } },
     },
   },
@@ -303,18 +303,17 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         throw dbError(error);
       }
 
-      let payment = "";
       if (razorpayEnabled()) {
         try {
           const link = await createPaymentLink(order, shop, customer.wa_number);
           await db().from("orders").update({ payment_link_id: link.id, payment_url: link.url }).eq("id", order.id);
           order.payment_url = link.url;
-          payment = `Payment link (UPI, cards): ${link.url}`;
         } catch (e) {
           console.error("[agent] payment link failed:", e);
         }
       }
-      if (!payment) payment = manualUpiText(shop, order);
+      const qr = order.payment_url ? null : paymentQrUrl(shop, order);
+      if (qr) ctx.photos.push({ url: qr, caption: `Scan to pay ${rupees(order.total)} · Order #${order.order_number}` });
 
       await saveCart(customer.id, { items: [], delivery: {} });
       await db().from("customers").update({ last_order_at: new Date().toISOString() }).eq("id", customer.id);
@@ -326,7 +325,9 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
           `🛒 New order #${order.order_number} from ${cart.delivery.name} (+${customer.wa_number}) for ${rupees(order.total)}. Awaiting payment.`
         );
       }
-      return `Order #${order.order_number} placed. Total ${rupees(order.total)}.\nTell the customer exactly this payment info: ${payment}`;
+      return `Order #${order.order_number} created and WAITING FOR PAYMENT (not confirmed yet). Total ${rupees(order.total)}. The payment details${
+        qr ? " and QR code" : ""
+      } are added automatically after your message, so do NOT repeat them and do NOT say the order is placed or confirmed. Write one short friendly line asking the customer to complete the payment to confirm the order.`;
     }
     case "handover_to_owner": {
       await db().from("customers").update({ bot_paused: true }).eq("id", customer.id);
@@ -392,7 +393,8 @@ HOW TO SELL:
 2. When the customer wants something, call add_to_cart. If the product has options, ask which one first. Never sell SOLD OUT items or more than "N left".
 3. Collect name, ${dw} address and preferred date/time, then call set_delivery_details.${asks}
 4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
-5. Only after they confirm, call place_order and pass on the payment info exactly as the tool returns it.
+5. Only after they confirm, call place_order. The order is confirmed ONLY after payment: never say "order placed" or "order confirmed" yourself.
+- If the customer says they have paid, thank them and say the shop will confirm after checking the payment. Never confirm a payment yourself.
 - Never calculate totals yourself; always use the numbers returned by tools.
 - If you cannot help (complaint, refund, custom order, unclear request after 2 tries, or they ask for a human), call handover_to_owner.
 ${bt.botTips ? `- ${bt.botTips}` : ""}`;
@@ -440,14 +442,8 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
     }
   }
 
-  // Safety net: the payment info must always reach the customer word for word.
-  if (ctx.placed) {
-    const payText = ctx.placed.payment_url
-      ? `Pay here: ${ctx.placed.payment_url}`
-      : manualUpiText(shop, ctx.placed);
-    const key = ctx.placed.payment_url ?? shop.upi_id;
-    if (!reply || (key && !reply.includes(key))) reply = `${reply}\n\n${payText}`.trim();
-  }
+  // The payment details always come from our code, word for word.
+  if (ctx.placed) reply = `${reply}\n\n${paymentInstructions(shop, ctx.placed)}`.trim();
   if (!reply && ctx.photos.length) reply = "Here you go 👇";
   reply = toWhatsAppFormat(reply);
   return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
@@ -479,7 +475,24 @@ export async function handleCustomerMessage(opts: {
   let reply: string;
   let photos: Photo[] = [];
   if (opts.text === null) {
-    reply = "Sorry, I can only read text messages for now 🙏 Please type your question.";
+    const { data: pending } = await db()
+      .from("orders")
+      .select("order_number, total")
+      .eq("customer_id", customer.id)
+      .eq("status", "awaiting_payment")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (pending) {
+      reply = `Thank you! 🙏 We've received your screenshot for order #${pending.order_number}. The shop will check the payment and confirm your order shortly.`;
+      if (!customer.is_test)
+        await notifyOwner(
+          shop,
+          `📸 Customer +${customer.wa_number} sent a payment screenshot for order #${pending.order_number} (${rupees(pending.total)}). Check your UPI app, then mark it Paid in the dashboard to confirm the order.`
+        );
+    } else {
+      reply = "Sorry, I can only read text messages for now 🙏 Please type your question.";
+    }
   } else if (/^\s*stop\s*$/i.test(opts.text)) {
     await db().from("customers").update({ opted_in: false }).eq("id", customer.id);
     reply = "You won't receive offers from us any more. You can still message us any time to order.";

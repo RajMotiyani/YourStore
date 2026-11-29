@@ -33,7 +33,22 @@ export default async function SettingsPage() {
           <div className="grid">
             <div className="field"><label>Delivery fee (₹)</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>
             <div className="field"><label>Your UPI ID</label><input name="upi_id" defaultValue={shop.upi_id} placeholder="yourname@okicici" /></div>
+            <div className="field">
+              <label>Your UPI QR code (optional)</label>
+              <input name="upi_qr" type="file" accept="image/*" />
+            </div>
           </div>
+          <p className="muted">
+            After a customer confirms an order, the bot sends a QR code to pay. With a UPI ID, it makes a QR with the exact
+            amount filled in. If you upload your shop&apos;s own QR (from GPay/PhonePe/Paytm for Business), that one is sent instead.
+            The order is confirmed only after payment: automatically with Razorpay, or when you mark it Paid on the Orders page.
+          </p>
+          {shop.upi_qr_url && (
+            <div className="row" style={{ marginBottom: 12 }}>
+              <img src={shop.upi_qr_url} alt="Your UPI QR" width={96} height={96} style={{ objectFit: "contain", border: "1px solid var(--line)", borderRadius: 6 }} />
+              <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_upi_qr" style={{ width: "auto" }} /> Remove and use the generated QR</label>
+            </div>
+          )}
           <div className="field"><label>Delivery areas</label><input name="delivery_areas" defaultValue={shop.delivery_areas} placeholder="Kothrud, Karve Nagar, Warje. Pickup also available." /></div>
         </div>
 

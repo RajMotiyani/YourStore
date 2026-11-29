@@ -203,3 +203,6 @@ grant execute on function release_stock(uuid, text, int) to service_role;
 -- unit: "per kg", "per piece"... shown next to the price. Options can also carry their own price.
 alter table shops add column if not exists business_type text;
 alter table products add column if not exists unit text not null default '';
+
+-- ---------- Shop's own payment QR (optional) ----------
+alter table shops add column if not exists upi_qr_url text;

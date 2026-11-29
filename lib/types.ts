@@ -15,6 +15,7 @@ export type Shop = {
   wa_access_token: string | null;
   bot_enabled: boolean;
   business_type: string | null;
+  upi_qr_url: string | null;
 };
 
 export type Product = {
