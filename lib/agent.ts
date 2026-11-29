@@ -526,6 +526,8 @@ export async function handleCustomerMessage(opts: {
     } catch (e) {
       console.error("[agent] failed:", e);
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
+      // In Test the bot, show the owner why (real customers never see this).
+      if (customer.is_test) reply += `\n\n⚠️ Test only, the reason: ${String((e as Error)?.message ?? e).slice(0, 400)}`;
     }
   }
 
