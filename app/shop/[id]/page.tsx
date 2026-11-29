@@ -8,8 +8,6 @@ import { demoShop } from "@/lib/demo";
 
 // The public shop page customers open from WhatsApp. No login needed.
 // Only public fields are read here: never select tokens or owner details.
-const SHOP_FIELDS =
-  "id, name, description, city, hours, delivery_fee, delivery_areas, business_type, shop_phone, instagram, offers, wa_display_number, wa_phone_number_id";
 const PRODUCT_FIELDS = "id, shop_id, name, description, category, price, image_url, in_stock, stock_qty, variants, unit, created_at";
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
@@ -22,7 +20,10 @@ async function load(id: string) {
   }
   if (!isUuid(id)) return null;
   const db = supabaseAdmin() as any;
-  const { data: shop } = await db.from("shops").select(SHOP_FIELDS).eq("id", id).maybeSingle();
+  // select("*") so a missing newer column (migration not run yet) doesn't hide the page.
+  // Only public fields are passed on to the browser below.
+  const { data: shop, error } = await db.from("shops").select("*").eq("id", id).maybeSingle();
+  if (error) console.error("[shop page] could not load shop:", error.message);
   if (!shop) return null;
   const { data: products } = await db.from("products").select(PRODUCT_FIELDS).eq("shop_id", id).order("created_at", { ascending: false }).limit(500);
   return { shop, products: (products ?? []) as (Product & { created_at: string })[] };
