@@ -113,3 +113,9 @@ begin
          with check (shop_id in (select id from shops where owner_id = auth.uid()))', t);
   end loop;
 end $$;
+
+-- Table permissions. Newer Supabase projects don't grant these automatically.
+-- Row Level Security above still limits each owner to their own rows.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
