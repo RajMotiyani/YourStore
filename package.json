@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo:add": "node --no-warnings scripts/demo-products.mjs",
+    "demo:remove": "node --no-warnings scripts/demo-products.mjs --remove"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

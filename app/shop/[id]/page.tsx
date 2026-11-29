@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { businessType } from "@/lib/businessTypes";
 import type { Product } from "@/lib/types";
 import { Storefront, type PublicShop } from "./storefront";
+import { demoShop } from "@/lib/demo";
 
 // The public shop page customers open from WhatsApp. No login needed.
 // Only public fields are read here: never select tokens or owner details.
@@ -14,6 +15,11 @@ const PRODUCT_FIELDS = "id, shop_id, name, description, category, price, image_u
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 async function load(id: string) {
+  const demo = demoShop(id);
+  if (demo) {
+    const { products, slug, ...shop } = demo;
+    return { shop: { ...shop, id: slug, wa_display_number: "", wa_phone_number_id: null, demo: true }, products: products as (Product & { created_at: string })[] };
+  }
   if (!isUuid(id)) return null;
   const db = supabaseAdmin() as any;
   const { data: shop } = await db.from("shops").select(SHOP_FIELDS).eq("id", id).maybeSingle();
@@ -47,6 +53,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     whatsapp: (s.wa_display_number || s.shop_phone || "").replace(/\D/g, ""),
     connected: Boolean(s.wa_phone_number_id),
     optionsLabel: businessType(s.business_type).optionsLabel || "Options",
+    demo: Boolean(s.demo),
   };
   return <Storefront shop={pub} products={data.products} initialQuery={q ?? ""} />;
 }

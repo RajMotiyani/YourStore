@@ -40,9 +40,23 @@ export type Product = {
 /** A colour/size option. stock null = unlimited. */
 export type Variant = { name: string; stock: number | null; price?: number | null; image_url?: string };
 
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Find an option by name, forgiving spacing and separators ("Pink M", "pink/m" -> "Pink / M"). */
+export function findVariant(p: Product, name: string | null | undefined, allowPartial = false): Variant | undefined {
+  const want = squash(String(name ?? ""));
+  if (!want) return undefined;
+  const vs = p.variants ?? [];
+  return (
+    vs.find((v) => squash(v.name) === want) ??
+    // For photos: "Pink" matches "Pink / M".
+    (allowPartial ? vs.find((v) => squash(v.name.split("/")[0]) === want) : undefined)
+  );
+}
+
 /** Price of a product, or of one of its options if that option has its own price. */
 export function priceFor(p: Product, variant?: string | null): number {
-  const v = variant ? (p.variants ?? []).find((x) => x.name.toLowerCase() === variant.toLowerCase()) : undefined;
+  const v = variant ? findVariant(p, variant) : undefined;
   return v?.price !== null && v?.price !== undefined ? Number(v.price) : Number(p.price);
 }
 
@@ -56,7 +70,7 @@ export function availableQty(p: Product, variant?: string | null): number | null
       if (variants.some((v) => v.stock === null || v.stock === undefined)) return null;
       return variants.reduce((s, v) => s + Math.max(0, v.stock ?? 0), 0);
     }
-    const v = variants.find((x) => x.name.toLowerCase() === variant.toLowerCase());
+    const v = findVariant(p, variant);
     if (!v) return 0;
     return v.stock === null || v.stock === undefined ? null : Math.max(0, v.stock);
   }

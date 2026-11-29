@@ -198,3 +198,10 @@ Fill in the shop phone, Instagram and offers in **Settings > Customer menu**; a 
 
 Every shop gets a public page at `/shop/<shop id>` (open it from **Your shop page ↗** in the dashboard). Customers see product photos in a grid, search, filter by category, colour/size and price, sort, open a product to pick an option, and add to a cart. **Order on WhatsApp** opens WhatsApp with the cart typed in; the bot then takes the address and payment as usual.
 The bot links to this page from **See items in stock** and whenever a customer wants to browse. Set `NEXT_PUBLIC_APP_URL` to your real Vercel URL so the link works on customers' phones, and fill in **Settings > WhatsApp number customers message**.
+
+## Demo shops and sample products
+
+- Five sample shop pages work straight away, no setup: `/shop/demo-clothing`, `/shop/demo-bakery`, `/shop/demo-grocery`, `/shop/demo-restaurant`, `/shop/demo-laundry` (also linked from the home page). Ordering is turned off on them.
+- To try the bot with real-looking products, add the 9 sample clothing products (with photos, colours, sizes and stock) to your own shop: `npm run demo:add`. Remove them again with `npm run demo:remove` (only the samples are removed).
+- The sample photos are drawings in `public/demo/`. Replace them with real photos from the Catalogue page any time.
+- Options written as `Colour / Size` (for example `Red / M`) show as two pickers on the shop page: colour first, then size.

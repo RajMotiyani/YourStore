@@ -19,6 +19,8 @@ export type PublicShop = {
   whatsapp: string;
   connected: boolean;
   optionsLabel: string;
+  /** Sample shop: browsing works, ordering is turned off. */
+  demo?: boolean;
 };
 
 type P = Product & { created_at: string };
@@ -32,6 +34,17 @@ const prices = (p: P) => {
   return { min: Math.min(...list), max: Math.max(...list) };
 };
 const inStock = (p: P) => availableQty(p) !== 0;
+/** "Red / M" -> ["Red", "M"], so colour and size can be filtered separately. */
+const tokens = (name: string) => name.split("/").map((t) => t.trim()).filter(Boolean);
+/** "3 colours · S, M, L, XL" or "500 g · 1 kg". */
+function optSummary(p: P) {
+  const vs = p.variants ?? [];
+  const firsts = [...new Set(vs.map((v) => tokens(v.name)[0]))];
+  const seconds = [...new Set(vs.map((v) => tokens(v.name)[1]).filter(Boolean))];
+  if (!seconds.length) return firsts.join(" · ");
+  const sizes = seconds.length === 1 && /free/i.test(seconds[0]) ? seconds[0] : seconds.join(", ");
+  return `${firsts.length > 1 ? `${firsts.length} colours` : firsts[0]} · ${sizes}`;
+}
 const waNumber = (d: string) => (d.length === 10 ? `91${d}` : d);
 const igUrl = (v: string) =>
   /^https?:\/\//i.test(v) ? v : `https://instagram.com/${v.replace(/^@/, "").replace(/^(www\.)?instagram\.com\//i, "")}`;
@@ -61,11 +74,24 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
   }, [cart, storeKey]);
 
   const allCats = useMemo(() => [...new Set(products.map((p) => p.category?.trim()).filter(Boolean))].sort(), [products]);
-  const allOpts = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const p of products) for (const v of p.variants ?? []) if (v.name.trim()) seen.set(v.name.trim().toLowerCase(), v.name.trim());
-    return [...seen.values()].sort();
-  }, [products]);
+  // Option filter chips, in two groups when options look like "Colour / Size".
+  const optGroups = useMemo(() => {
+    const a = new Map<string, string>();
+    const b = new Map<string, string>();
+    for (const p of products)
+      for (const v of p.variants ?? []) {
+        const [first, second] = tokens(v.name);
+        if (first) a.set(first.toLowerCase(), first);
+        if (second) b.set(second.toLowerCase(), second);
+      }
+    const [la, lb] = shop.optionsLabel.includes("/")
+      ? shop.optionsLabel.split("/").map((x) => x.trim().replace(/^./, (c) => c.toUpperCase()))
+      : [shop.optionsLabel, "Sizes"];
+    return [
+      { label: b.size ? la : shop.optionsLabel, items: b.size ? [...a.values()].sort() : [...a.values()] },
+      { label: lb, items: [...b.values()] }, // sizes keep their natural order (S, M, L...)
+    ].filter((g) => g.items.length > 0);
+  }, [products, shop.optionsLabel]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -76,7 +102,9 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
       if (cats.length && !cats.includes(p.category?.trim())) return false;
       if (opts.length) {
         const ok = (p.variants ?? []).some(
-          (v) => opts.some((o) => o.toLowerCase() === v.name.trim().toLowerCase()) && (!onlyInStock || availableQty(p, v.name) !== 0)
+          (v) =>
+            opts.some((o) => tokens(v.name).some((t) => t.toLowerCase() === o.toLowerCase())) &&
+            (!onlyInStock || availableQty(p, v.name) !== 0)
         );
         if (!ok) return false;
       }
@@ -187,18 +215,18 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
             </section>
           )}
 
-          {allOpts.length > 0 && (
-            <section>
-              <h4>{shop.optionsLabel}</h4>
+          {optGroups.map((g) => (
+            <section key={g.label}>
+              <h4>{g.label}</h4>
               <div className="sf-chips">
-                {allOpts.map((o) => (
+                {g.items.map((o) => (
                   <button key={o} className={`sf-chip ${opts.includes(o) ? "on" : ""}`} onClick={() => toggle(opts, setOpts, o)}>
                     {o}
                   </button>
                 ))}
               </div>
             </section>
-          )}
+          ))}
 
           <section>
             <h4>Price (₹)</h4>
@@ -258,7 +286,7 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
                         {p.unit && <span className="muted"> {p.unit}</span>}
                       </div>
                       {(p.variants ?? []).length > 0 && (
-                        <div className="muted sf-optline">{p.variants.map((v) => v.name).join(" · ")}</div>
+                        <div className="muted sf-optline">{optSummary(p)}</div>
                       )}
                     </div>
                   </button>
@@ -294,8 +322,17 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
 
 function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClose: () => void; onAdd: (variant: string | null, qty: number) => void }) {
   const variants = p.variants ?? [];
+  // "Colour / Size" options are picked in two steps: colour first, then size.
+  const two = variants.length > 1 && variants.every((v) => tokens(v.name).length === 2);
+  const firsts = two ? [...new Set(variants.map((v) => tokens(v.name)[0]))] : [];
+  const seconds = two ? [...new Set(variants.map((v) => tokens(v.name)[1]))] : [];
+  const [labelA, labelB] = label.includes("/") ? label.split("/").map((x) => x.trim().replace(/^./, (c) => c.toUpperCase())) : ["Option", "Size"];
   const firstAvail = variants.find((v) => availableQty(p, v.name) !== 0)?.name ?? null;
-  const [variant, setVariant] = useState<string | null>(variants.length === 1 ? firstAvail : null);
+  const [pickA, setPickA] = useState<string | null>(variants.length === 1 ? firstAvail : null);
+  const [pickB, setPickB] = useState<string | null>(seconds.length === 1 ? seconds[0] : null);
+  const variant = two
+    ? variants.find((v) => tokens(v.name)[0] === pickA && tokens(v.name)[1] === pickB && availableQty(p, v.name) !== 0)?.name ?? null
+    : pickA;
   const [qty, setQty] = useState(1);
   const images = [...new Set([p.image_url, ...variants.map((v) => v.image_url ?? "")].filter(Boolean))];
   const [img, setImg] = useState(mainImage(p));
@@ -337,7 +374,48 @@ function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClos
             </div>
             {p.description && <p style={{ whiteSpace: "pre-wrap" }}>{p.description}</p>}
 
-            {variants.length > 0 && (
+            {variants.length > 0 && two && (
+              <>
+                <h4 style={{ margin: "12px 0 6px" }}>{labelA}</h4>
+                <div className="sf-chips">
+                  {firsts.map((a) => {
+                    const left = variants.filter((v) => tokens(v.name)[0] === a).some((v) => availableQty(p, v.name) !== 0);
+                    return (
+                      <button
+                        key={a}
+                        className={`sf-chip ${pickA === a ? "on" : ""}`}
+                        disabled={!left}
+                        onClick={() => {
+                          setPickA(a);
+                          setQty(1);
+                          const pic = variants.find((v) => tokens(v.name)[0] === a && v.image_url)?.image_url;
+                          if (pic) setImg(pic);
+                        }}
+                      >
+                        {a}
+                        {!left ? " (sold out)" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+                <h4 style={{ margin: "12px 0 6px" }}>{labelB}</h4>
+                <div className="sf-chips">
+                  {seconds.map((b) => {
+                    const v = pickA ? variants.find((x) => tokens(x.name)[0] === pickA && tokens(x.name)[1] === b) : undefined;
+                    const n = v ? availableQty(p, v.name) : null;
+                    const off = pickA ? !v || n === 0 : !variants.some((x) => tokens(x.name)[1] === b && availableQty(p, x.name) !== 0);
+                    return (
+                      <button key={b} className={`sf-chip ${pickB === b ? "on" : ""}`} disabled={off} onClick={() => { setPickB(b); setQty(1); }}>
+                        {b}
+                        {pickA && n !== null && n > 0 && n <= 3 ? ` (${n} left)` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {variants.length > 0 && !two && (
               <>
                 <h4 style={{ margin: "12px 0 6px" }}>{label}</h4>
                 <div className="sf-chips">
@@ -349,7 +427,7 @@ function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClos
                         className={`sf-chip ${variant === v.name ? "on" : ""}`}
                         disabled={n === 0}
                         onClick={() => {
-                          setVariant(v.name);
+                          setPickA(v.name);
                           setQty(1);
                           if (v.image_url) setImg(v.image_url);
                         }}
@@ -375,7 +453,7 @@ function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClos
                   </button>
                 </div>
                 <button disabled={needsChoice} onClick={() => onAdd(variant, qty)} style={{ flex: 1 }}>
-                  {needsChoice ? `Choose ${label.toLowerCase()} first` : "Add to cart"}
+                  {needsChoice ? (two ? `Choose ${(pickA ? labelB : labelA).toLowerCase().replace(/s$/, "")}` : `Choose ${label.toLowerCase()} first`) : "Add to cart"}
                 </button>
               </div>
             )}
@@ -441,7 +519,9 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
               <div className="row muted"><span>Delivery</span><span className="spacer" /><span>{rupees(shop.delivery_fee)}</span></div>
               <div className="row"><b>Total</b><span className="spacer" /><b>{rupees(subtotal + shop.delivery_fee)}</b></div>
             </div>
-            {waLink ? (
+            {shop.demo ? (
+              <p className="notice">This is a demo shop, so ordering is turned off. In a real shop, this button sends the cart on WhatsApp.</p>
+            ) : waLink ? (
               <a className="btn sf-wa" href={waLink}>
                 Order on WhatsApp
               </a>
@@ -451,7 +531,7 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
             <p className="muted" style={{ marginTop: 8 }}>
               This opens WhatsApp with your order typed in. Send it and the shop&apos;s assistant will take your address and payment.
             </p>
-            {!shop.connected && (
+            {!shop.connected && !shop.demo && (
               <button
                 className="secondary"
                 disabled={sending}

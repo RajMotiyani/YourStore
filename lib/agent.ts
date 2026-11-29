@@ -5,7 +5,7 @@ import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled }
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
 import { isMenuRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
-import { availableQty, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
+import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
 
@@ -206,7 +206,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       const variants = p.variants ?? [];
       let variant: string | undefined;
       if (variants.length > 0) {
-        const v = variants.find((x) => x.name.toLowerCase() === String(args.variant ?? "").trim().toLowerCase());
+        const v = findVariant(p, args.variant);
         if (!v) {
           const opts = variants.map((x) => `${x.name}${availableQty(p, x.name) === 0 ? " (sold out)" : ""}`).join(", ");
           return `Error: ask the customer which option they want. Options: ${opts}`;
@@ -233,7 +233,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
     case "send_product_photo": {
       const p = products.find((x) => x.id === args.product_id);
       if (!p) return "Error: no product with that id.";
-      const v = (p.variants ?? []).find((x) => args.variant && x.name.toLowerCase() === String(args.variant).toLowerCase());
+      const v = findVariant(p, args.variant, true);
       const url = v?.image_url || p.image_url;
       if (!url) return `No photo available for ${p.name}. Describe it in words instead.`;
       if (ctx.photos.length >= 3) return "Photo limit reached for this reply.";
