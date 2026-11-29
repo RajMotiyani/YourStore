@@ -4,7 +4,7 @@ import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
-import { isMenuRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
+import { isGreeting, isMenuRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
 import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
@@ -532,7 +532,7 @@ export async function handleCustomerMessage(opts: {
   } else {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
-      if (newChat) options = menuOptions(shop);
+      if (newChat || isGreeting(opts.text)) options = menuOptions(shop);
     } catch (e) {
       console.error("[agent] failed:", e);
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";

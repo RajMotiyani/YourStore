@@ -47,6 +47,10 @@ export function matchMenu(text: string): MenuKey | null {
   return null;
 }
 
+/** "Hi", "hello", "namaste"... A greeting mid-chat also brings the menu back. */
+export const isGreeting = (text: string) =>
+  /^\s*(hi+|hii+|hey+|hello+|helo|hlo|namaste|namaskar|good (morning|afternoon|evening)|ram ram|jai shree krishna|salaam|sat sri akal)\b[\s!.,🙏👋]*$/i.test(text);
+
 export const isMenuRequest = (text: string) => /^\s*(menu|options|main menu)\s*[.!?]*\s*$/i.test(text);
 
 function stockList(shop: Shop, products: Product[]) {
