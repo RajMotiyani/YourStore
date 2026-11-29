@@ -1,0 +1,71 @@
+import { after, NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { parseIncoming, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
+import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
+import type { Shop } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+// Meta calls GET once when you save the webhook URL, to check it's really yours.
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  if (
+    url.searchParams.get("hub.mode") === "subscribe" &&
+    url.searchParams.get("hub.verify_token") === process.env.WHATSAPP_VERIFY_TOKEN
+  ) {
+    return new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200 });
+  }
+  return new Response("Forbidden", { status: 403 });
+}
+
+// Meta calls POST for every incoming message (and delivery receipts).
+export async function POST(req: Request) {
+  const raw = await req.text();
+  if (!verifyMetaSignature(raw, req.headers.get("x-hub-signature-256"))) {
+    return new Response("Bad signature", { status: 401 });
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return new Response("Bad JSON", { status: 400 });
+  }
+
+  const incoming = parseIncoming(payload);
+  // Reply 200 to Meta right away; do the slow AI work after the response is sent.
+  after(async () => {
+    for (const msg of incoming) {
+      try {
+        await processMessage(msg);
+      } catch (e) {
+        console.error("[webhook] failed to process message", e);
+      }
+    }
+  });
+  return NextResponse.json({ ok: true });
+}
+
+async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
+  const db = supabaseAdmin() as any;
+  const { data: shop } = await db
+    .from("shops")
+    .select("*")
+    .eq("wa_phone_number_id", msg.phoneNumberId)
+    .maybeSingle();
+  if (!shop) {
+    console.warn("[webhook] no shop for phone number id", msg.phoneNumberId);
+    return;
+  }
+
+  // The owner messaging their own shop number: just acknowledge (this also
+  // opens the 24h window so order alerts can reach them).
+  if (shop.owner_whatsapp && msg.from === shop.owner_whatsapp.replace(/\D/g, "")) {
+    await sendWhatsAppText(shop, msg.from, "👋 Owner mode: you'll get new order alerts here for the next 24 hours. Manage your shop from the dashboard.");
+    return;
+  }
+
+  const customer = await getOrCreateCustomer(shop.id, msg.from, msg.name);
+  const reply = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
+  if (reply) await sendWhatsAppText(shop, msg.from, reply);
+}

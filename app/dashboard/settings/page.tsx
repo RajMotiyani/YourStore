@@ -1,0 +1,53 @@
+import { getOwnerShop } from "@/lib/shop";
+import { saveSettings } from "../actions";
+
+export default async function SettingsPage() {
+  const { shop } = await getOwnerShop();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://YOUR-APP.vercel.app";
+  return (
+    <>
+      <h1>Settings</h1>
+      <form action={saveSettings}>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Shop</h2>
+          <div className="grid">
+            <div className="field"><label>Shop name</label><input name="name" defaultValue={shop.name} /></div>
+            <div className="field"><label>City</label><input name="city" defaultValue={shop.city} /></div>
+            <div className="field"><label>Languages customers use</label><input name="languages" defaultValue={shop.languages} /></div>
+            <div className="field"><label>Opening hours</label><input name="hours" defaultValue={shop.hours} placeholder="10 AM to 9 PM, closed Monday" /></div>
+          </div>
+          <div className="field"><label>About the shop (the bot uses this)</label><textarea name="description" defaultValue={shop.description} placeholder="Home bakery in Kothrud. 100% eggless. Orders need 24 hours notice." /></div>
+          <div className="field"><label>Extra instructions for the bot</label><textarea name="extra_instructions" defaultValue={shop.extra_instructions} placeholder="Custom cake designs: hand over to me. Minimum order ₹300." /></div>
+        </div>
+
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Delivery and payment</h2>
+          <div className="grid">
+            <div className="field"><label>Delivery fee (₹)</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>
+            <div className="field"><label>Your UPI ID</label><input name="upi_id" defaultValue={shop.upi_id} placeholder="yourname@okicici" /></div>
+          </div>
+          <div className="field"><label>Delivery areas</label><input name="delivery_areas" defaultValue={shop.delivery_areas} placeholder="Kothrud, Karve Nagar, Warje. Pickup also available." /></div>
+        </div>
+
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>WhatsApp connection</h2>
+          <p className="muted">
+            From developers.facebook.com, your app, WhatsApp, API Setup. Webhook URL to paste in Meta: <code>{appUrl}/api/whatsapp/webhook</code>
+          </p>
+          <div className="grid">
+            <div className="field"><label>Phone number ID</label><input name="wa_phone_number_id" defaultValue={shop.wa_phone_number_id ?? ""} /></div>
+            <div className="field">
+              <label>Access token {shop.wa_access_token ? "(saved; paste a new one to replace)" : ""}</label>
+              <input name="wa_access_token" type="password" autoComplete="off" />
+            </div>
+            <div className="field"><label>Your own WhatsApp number (for order alerts)</label><input name="owner_whatsapp" defaultValue={shop.owner_whatsapp} placeholder="919876543210" /></div>
+          </div>
+          <label className="row" style={{ margin: 0 }}>
+            <input type="checkbox" name="bot_enabled" defaultChecked={shop.bot_enabled} style={{ width: "auto" }} /> Bot is on (untick to pause it for all chats)
+          </label>
+        </div>
+        <button>Save settings</button>
+      </form>
+    </>
+  );
+}

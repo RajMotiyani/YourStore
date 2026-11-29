@@ -1,0 +1,149 @@
+# DukaanBot (YourStore)
+
+An AI sales assistant that runs a small shop's WhatsApp number. It replies to customers in their own language, shows the catalogue, takes orders, sends a UPI payment link and reminds people who left items in their cart. The shop owner manages everything from a web dashboard.
+
+Built only on free tiers: **Next.js on Vercel**, **Supabase**, **WhatsApp Cloud API**, **Gemini or Groq**, **Razorpay test mode**.
+
+## What's in the MVP
+
+| Area | Where |
+| --- | --- |
+| WhatsApp webhook (receive messages, reply) | `app/api/whatsapp/webhook/route.ts` |
+| AI agent with tools (cart, delivery details, place order, hand over to owner) | `lib/agent.ts` |
+| AI provider (Gemini first, Groq as backup) | `lib/ai.ts` |
+| Razorpay payment links and paid webhook | `lib/payments.ts`, `app/api/razorpay/webhook/route.ts` |
+| Abandoned cart reminders | `app/api/cron/reminders/route.ts` |
+| Owner dashboard: orders, catalogue, chats, **test chat**, settings | `app/dashboard/*` |
+| Database tables and security rules | `supabase/schema.sql` |
+
+The **Test the bot** page lets you chat with your bot in the browser, so you can try everything before touching WhatsApp.
+
+---
+
+## Setup, step by step
+
+You'll create 4 free accounts and copy some keys into a file called `.env.local`. Budget about an hour the first time. Do the steps in order.
+
+### 0. On your computer
+
+1. Install [Node.js 22 LTS](https://nodejs.org) and [Git](https://git-scm.com).
+2. Clone and install:
+   ```bash
+   git clone https://github.com/RajMotiyani/YourStore.git
+   cd YourStore
+   npm install
+   cp .env.example .env.local
+   ```
+3. Open `.env.local` in an editor. You'll fill it in as you go.
+
+### 1. Supabase (database and login), about 10 minutes
+
+1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success".
+3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
+   - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
+   - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (**secret**: never share it or commit it)
+4. For easy testing, open **Authentication > Sign In / Providers > Email** and turn off **Confirm email**. (Turn it back on before real launch.)
+
+> Free Supabase projects pause after about a week with no activity. If the dashboard stops loading, open Supabase and click **Restore**.
+
+### 2. AI key, about 5 minutes (you need at least one)
+
+- **Gemini (recommended):** go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey), click **Create API key**, paste it into `GEMINI_API_KEY`.
+- **Groq (backup):** sign up at [console.groq.com](https://console.groq.com), open **API Keys > Create**, paste into `GROQ_API_KEY`.
+
+If you set both, Gemini is used first and Groq takes over when Gemini fails or hits its free limit. If Google retires the model name in `.env.example`, set `GEMINI_MODEL` to the current Flash model listed in AI Studio.
+
+### 3. Try it locally (no WhatsApp yet)
+
+```bash
+npm run dev
+```
+
+1. Open <http://localhost:3000/login>, enter an email and password, click **Create account**.
+2. **Settings:** fill in shop name, city, delivery fee and your UPI ID. Save.
+3. **Catalogue:** add a few products (or paste a list into Bulk add).
+4. **Test the bot:** type `Hi, chocolate cake ka price kya hai?` and try to place an order. The order appears on **Orders**.
+
+If this works, the AI side is done. Next, connect WhatsApp.
+
+### 4. Deploy to Vercel, about 10 minutes
+
+WhatsApp needs a public `https` URL, so deploy now.
+
+1. Sign up at [vercel.com](https://vercel.com) with your GitHub account.
+2. **Add New > Project**, import `YourStore`, and before clicking Deploy open **Environment Variables** and add every line from your `.env.local`.
+3. Click **Deploy**. Note your URL, e.g. `https://yourstore.vercel.app`.
+4. Set `NEXT_PUBLIC_APP_URL` to that URL in Vercel's environment variables and redeploy.
+5. In Supabase **Authentication > URL Configuration**, set **Site URL** to the same URL.
+
+> Vercel's free Hobby plan is for non-commercial use. It's fine for building and the pilot; move to Pro (or another host) when shops start paying.
+
+### 5. WhatsApp Cloud API, about 20 minutes
+
+1. Go to [developers.facebook.com](https://developers.facebook.com), log in, click **My Apps > Create App**. Choose the **Business** type (or "Other" then "Business"), and add the **WhatsApp** product.
+2. Open **WhatsApp > API Setup**. Meta gives you a free **test phone number**. Copy:
+   - **Phone number ID** → you'll paste this in the dashboard's Settings page.
+   - **Temporary access token** → also for the dashboard (it expires in 24 hours; see step 7 for a permanent one).
+3. Under **To**, add your own phone number as a test recipient and verify it with the code Meta sends.
+4. In **App settings > Basic**, copy the **App secret** into Vercel as `WHATSAPP_APP_SECRET`.
+5. Pick any long random string for `WHATSAPP_VERIFY_TOKEN` and add it in Vercel. Redeploy.
+6. Open **WhatsApp > Configuration > Webhook > Edit**:
+   - Callback URL: `https://YOUR-APP.vercel.app/api/whatsapp/webhook`
+   - Verify token: the same string as `WHATSAPP_VERIFY_TOKEN`
+   - Click **Verify and save**, then under **Webhook fields** subscribe to **messages**.
+7. Permanent token: in [business.facebook.com](https://business.facebook.com) open **Settings > Users > System users**, add a system user (Admin), click **Add assets** and give it your app, then **Generate new token** with the `whatsapp_business_messaging` and `whatsapp_business_management` permissions. Use this instead of the temporary token.
+8. In your dashboard **Settings**, paste the **Phone number ID** and **Access token**, and your own WhatsApp number (with 91, e.g. `919876543210`) for order alerts. Save.
+9. From your phone, send "Hi" to Meta's test number. The bot should reply within a few seconds.
+
+**Order alerts to you:** WhatsApp only lets a business message someone who messaged it in the last 24 hours. So send "hi" from your owner number to the shop number each morning to receive alerts that day. (A later version will use approved templates so this isn't needed.)
+
+**Going live with a real number:** add a real phone number in **WhatsApp > API Setup**, complete Meta **Business Verification**, and add a payment method in Meta (needed only for paid marketing templates; replies to customers are free).
+
+### 6. Razorpay payment links (optional), about 10 minutes
+
+Without Razorpay, the bot asks customers to pay your UPI ID and send a screenshot, and you mark the order Paid in the dashboard. With Razorpay, customers get a payment link and orders are marked paid automatically.
+
+1. Sign up at [dashboard.razorpay.com](https://dashboard.razorpay.com) and stay in **Test Mode** (toggle at the top).
+2. **Account & Settings > API Keys > Generate test key.** Copy Key ID → `RAZORPAY_KEY_ID`, Key Secret → `RAZORPAY_KEY_SECRET`.
+3. **Account & Settings > Webhooks > Add new webhook:**
+   - URL: `https://YOUR-APP.vercel.app/api/razorpay/webhook`
+   - Secret: any random string, also saved as `RAZORPAY_WEBHOOK_SECRET`
+   - Active event: `payment_link.paid`
+4. Add the three variables in Vercel and redeploy.
+5. In test mode, pay with Razorpay's test UPI ID `success@razorpay`.
+
+Going live needs Razorpay KYC and live keys (about 2% fee per payment).
+
+### 7. Cart reminders
+
+`vercel.json` runs `/api/cron/reminders` once a day (the free-plan limit). For proper reminders (2 hours and 20 hours after a cart is left), create a free job at [cron-job.org](https://cron-job.org):
+
+- URL: `https://YOUR-APP.vercel.app/api/cron/reminders`
+- Every 30 minutes
+- Header: `Authorization: Bearer YOUR_CRON_SECRET`
+
+---
+
+## How the bot stays accurate
+
+- The AI only sees the shop's own catalogue and rules.
+- Cart, prices and totals are computed by our code from the database; the AI never does maths.
+- The payment link or UPI text is added by code if the AI forgets to include it.
+- Complaints, refunds and custom requests are handed to the owner, and the bot pauses in that chat. The owner can hand it back from **Chats**.
+- Customers can reply `STOP` to opt out of offers.
+
+## Not built yet (see the PRD)
+
+Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup (one-click WhatsApp connect), product photos and list menus in chat, voice notes, khata, delivery booking.
+
+## Troubleshooting
+
+| Problem | Check |
+| --- | --- |
+| Meta says "callback URL couldn't be validated" | `WHATSAPP_VERIFY_TOKEN` in Vercel matches exactly, and you redeployed after adding it |
+| Bot doesn't reply on WhatsApp | Vercel **Logs** for errors; Phone number ID saved in Settings; webhook subscribed to **messages**; token not expired |
+| Bot replies "I'm having trouble" | AI key missing or rate-limited; check Vercel logs for `[ai] provider failed` |
+| Webhook returns 401 | `WHATSAPP_APP_SECRET` is wrong |
+| Dashboard redirects to login forever | Supabase URL/keys wrong, or email not confirmed |

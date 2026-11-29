@@ -1,0 +1,377 @@
+import "server-only";
+import { supabaseAdmin } from "./supabase/admin";
+import { chat, type ChatMessage, type ToolDef } from "./ai";
+import { createPaymentLink, manualUpiText, razorpayEnabled } from "./payments";
+import { sendWhatsAppText } from "./whatsapp";
+import { rupees, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
+
+const db = () => supabaseAdmin() as any;
+
+// ---------- data helpers ----------
+
+export async function getOrCreateCustomer(shopId: string, waNumber: string, name = "", isTest = false): Promise<Customer> {
+  const { data: existing } = await db()
+    .from("customers")
+    .select("*")
+    .eq("shop_id", shopId)
+    .eq("wa_number", waNumber)
+    .maybeSingle();
+  if (existing) {
+    if (name && !existing.name) await db().from("customers").update({ name }).eq("id", existing.id);
+    return existing;
+  }
+  const { data, error } = await db()
+    .from("customers")
+    .insert({ shop_id: shopId, wa_number: waNumber, name, is_test: isTest })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+async function getCart(shopId: string, customerId: string): Promise<{ items: CartItem[]; delivery: Delivery }> {
+  const { data } = await db().from("carts").select("*").eq("customer_id", customerId).maybeSingle();
+  if (data) return { items: data.items ?? [], delivery: data.delivery ?? {} };
+  await db().from("carts").insert({ shop_id: shopId, customer_id: customerId });
+  return { items: [], delivery: {} };
+}
+
+async function saveCart(customerId: string, patch: { items?: CartItem[]; delivery?: Delivery }) {
+  await db()
+    .from("carts")
+    .update({ ...patch, reminders_sent: 0, updated_at: new Date().toISOString() })
+    .eq("customer_id", customerId);
+}
+
+const cartTotal = (items: CartItem[]) => items.reduce((s, i) => s + Number(i.price) * i.qty, 0);
+
+function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop) {
+  if (items.length === 0) return "Cart is empty.";
+  const lines = items.map(
+    (i) => `- ${i.qty} x ${i.name} @ ${rupees(i.price)} = ${rupees(i.price * i.qty)}${i.note ? ` (note: ${i.note})` : ""}`
+  );
+  const sub = cartTotal(items);
+  const fee = Number(shop.delivery_fee) || 0;
+  return [
+    ...lines,
+    `Subtotal: ${rupees(sub)}`,
+    `Delivery: ${rupees(fee)}`,
+    `TOTAL: ${rupees(sub + fee)}`,
+    `Delivery details: ${JSON.stringify(delivery)}`,
+  ].join("\n");
+}
+
+export async function notifyOwner(shop: Shop, text: string) {
+  if (!shop.owner_whatsapp) return;
+  try {
+    await sendWhatsAppText(shop, shop.owner_whatsapp, text);
+  } catch (e) {
+    // Fails if the owner hasn't messaged the shop number in the last 24h. See README.
+    console.warn("[agent] owner alert failed:", (e as Error).message);
+  }
+}
+
+// ---------- tools the AI can call ----------
+
+const TOOLS: ToolDef[] = [
+  {
+    type: "function",
+    function: {
+      name: "add_to_cart",
+      description: "Add a product to the customer's cart, or change its quantity if already there.",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "string", description: "The product id from the catalogue." },
+          qty: { type: "integer", minimum: 1 },
+          note: { type: "string", description: "Customisation, e.g. size, flavour, message on cake." },
+        },
+        required: ["product_id", "qty"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "remove_from_cart",
+      description: "Remove a product from the cart.",
+      parameters: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "view_cart",
+      description: "Get the current cart with exact prices and total. Use before quoting any total.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "set_delivery_details",
+      description: "Save the customer's delivery details. Only include fields the customer gave.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          address: { type: "string" },
+          date: { type: "string", description: "Delivery date/time as the customer said it." },
+          notes: { type: "string" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "place_order",
+      description:
+        "Place the order. Only call after the customer has clearly confirmed the cart summary and total, and name + address are saved.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "handover_to_owner",
+      description:
+        "Hand the chat to the human shop owner: complaints, refunds, custom quotes, anything not in the catalogue or rules, or if the customer asks for a human.",
+      parameters: { type: "object", properties: { reason: { type: "string" } }, required: ["reason"] },
+    },
+  },
+];
+
+type ToolContext = {
+  shop: Shop;
+  customer: Customer;
+  products: Product[];
+  placed?: Order;
+};
+
+async function runTool(name: string, args: any, ctx: ToolContext): Promise<string> {
+  const { shop, customer, products } = ctx;
+  const cart = await getCart(shop.id, customer.id);
+
+  switch (name) {
+    case "add_to_cart": {
+      const p = products.find((x) => x.id === args.product_id);
+      if (!p) return "Error: no product with that id. Use an id from the catalogue.";
+      if (!p.in_stock) return `Error: ${p.name} is out of stock.`;
+      const qty = Math.max(1, Math.min(99, parseInt(args.qty, 10) || 1));
+      const items = cart.items.filter((i) => i.product_id !== p.id);
+      items.push({ product_id: p.id, name: p.name, price: Number(p.price), qty, note: args.note || undefined });
+      await saveCart(customer.id, { items });
+      return "Added.\n" + cartSummary(items, cart.delivery, shop);
+    }
+    case "remove_from_cart": {
+      const items = cart.items.filter((i) => i.product_id !== args.product_id);
+      await saveCart(customer.id, { items });
+      return "Removed.\n" + cartSummary(items, cart.delivery, shop);
+    }
+    case "view_cart":
+      return cartSummary(cart.items, cart.delivery, shop);
+    case "set_delivery_details": {
+      const delivery: Delivery = { ...cart.delivery };
+      for (const k of ["name", "address", "date", "notes"] as const) if (args[k]) delivery[k] = String(args[k]);
+      await saveCart(customer.id, { delivery });
+      return "Saved.\n" + cartSummary(cart.items, delivery, shop);
+    }
+    case "place_order": {
+      if (ctx.placed) return `Order #${ctx.placed.order_number} was already placed.`;
+      if (cart.items.length === 0) return "Error: cart is empty.";
+      if (!cart.delivery.name || !cart.delivery.address) return "Error: ask for the customer's name and delivery address first.";
+      // Re-price from the database so the total is always correct.
+      const items: CartItem[] = [];
+      for (const i of cart.items) {
+        const p = products.find((x) => x.id === i.product_id);
+        if (!p || !p.in_stock) return `Error: ${i.name} is no longer available. Remove it first.`;
+        items.push({ ...i, price: Number(p.price) });
+      }
+      const subtotal = cartTotal(items);
+      const fee = Number(shop.delivery_fee) || 0;
+      const { data: order, error } = await db()
+        .from("orders")
+        .insert({
+          shop_id: shop.id,
+          customer_id: customer.id,
+          items,
+          subtotal,
+          delivery_fee: fee,
+          total: subtotal + fee,
+          delivery: cart.delivery,
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      let payment = "";
+      if (razorpayEnabled()) {
+        try {
+          const link = await createPaymentLink(order, shop, customer.wa_number);
+          await db().from("orders").update({ payment_link_id: link.id, payment_url: link.url }).eq("id", order.id);
+          order.payment_url = link.url;
+          payment = `Payment link (UPI, cards): ${link.url}`;
+        } catch (e) {
+          console.error("[agent] payment link failed:", e);
+        }
+      }
+      if (!payment) payment = manualUpiText(shop, order);
+
+      await saveCart(customer.id, { items: [], delivery: {} });
+      await db().from("customers").update({ last_order_at: new Date().toISOString() }).eq("id", customer.id);
+      ctx.placed = order;
+
+      if (!customer.is_test) {
+        await notifyOwner(
+          shop,
+          `🛒 New order #${order.order_number} from ${cart.delivery.name} (+${customer.wa_number}) for ${rupees(order.total)}. Awaiting payment.`
+        );
+      }
+      return `Order #${order.order_number} placed. Total ${rupees(order.total)}.\nTell the customer exactly this payment info: ${payment}`;
+    }
+    case "handover_to_owner": {
+      await db().from("customers").update({ bot_paused: true }).eq("id", customer.id);
+      if (!customer.is_test) {
+        await notifyOwner(
+          shop,
+          `🙋 A customer (+${customer.wa_number}) needs you: ${args.reason}. The bot is paused in that chat; reply from the dashboard.`
+        );
+      }
+      return "Handed over. Tell the customer the shop owner will reply personally soon.";
+    }
+    default:
+      return `Error: unknown tool ${name}`;
+  }
+}
+
+// ---------- the agent ----------
+
+function systemPrompt(shop: Shop, products: Product[]) {
+  const catalogue = products
+    .map(
+      (p) =>
+        `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${p.in_stock ? "in stock" : "OUT OF STOCK"}${
+          p.description ? ` | ${p.description}` : ""
+        }`
+    )
+    .join("\n");
+  return `You are the friendly WhatsApp sales assistant for "${shop.name}"${shop.city ? ` in ${shop.city}` : ""}.
+${shop.description ? `About the shop: ${shop.description}\n` : ""}
+LANGUAGE: Always reply in the same language and script the customer uses (Hindi, Hinglish, English, Marathi, Gujarati, Tamil, etc.). Shop's usual languages: ${shop.languages}.
+
+STYLE: Short WhatsApp-style messages (under 80 words), warm, use *bold* for product names and prices, at most one emoji. No markdown headings or tables.
+
+CATALOGUE (the ONLY things you can sell; never invent products, prices, discounts or stock):
+${catalogue || "(no products yet; apologise and hand over to the owner)"}
+
+SHOP RULES:
+- Delivery fee: ${rupees(Number(shop.delivery_fee) || 0)}
+- Delivery areas: ${shop.delivery_areas || "ask the owner if unsure"}
+- Hours: ${shop.hours || "not specified"}
+${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}` : ""}
+
+HOW TO SELL:
+1. Answer questions about products using the catalogue. Suggest 1-3 relevant items.
+2. When the customer wants something, call add_to_cart (ask for quantity/customisation if needed).
+3. Collect name, delivery address and preferred date, then call set_delivery_details.
+4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
+5. Only after they confirm, call place_order and pass on the payment info exactly as the tool returns it.
+- Never calculate totals yourself; always use the numbers returned by tools.
+- If you cannot help (complaint, refund, custom order, unclear request after 2 tries, or they ask for a human), call handover_to_owner.`;
+}
+
+async function runAgent(shop: Shop, customer: Customer): Promise<string> {
+  const [{ data: products }, { data: history }] = await Promise.all([
+    db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150),
+    db()
+      .from("messages")
+      .select("role, body")
+      .eq("customer_id", customer.id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+
+  const messages: ChatMessage[] = [{ role: "system", content: systemPrompt(shop, products ?? []) }];
+  for (const m of (history ?? []).reverse()) {
+    if (m.role === "customer") messages.push({ role: "user", content: m.body });
+    else messages.push({ role: "assistant", content: m.role === "owner" ? `[Shop owner wrote] ${m.body}` : m.body });
+  }
+
+  const ctx: ToolContext = { shop, customer, products: products ?? [] };
+  let reply = "";
+  for (let step = 0; step < 6; step++) {
+    const res = await chat(messages, TOOLS);
+    if (res.tool_calls.length === 0) {
+      reply = (res.content ?? "").trim();
+      break;
+    }
+    messages.push({ role: "assistant", content: res.content, tool_calls: res.tool_calls });
+    for (const call of res.tool_calls) {
+      let args: any = {};
+      try {
+        args = JSON.parse(call.function.arguments || "{}");
+      } catch {}
+      let result: string;
+      try {
+        result = await runTool(call.function.name, args, ctx);
+      } catch (e) {
+        console.error("[agent] tool error:", e);
+        result = "Error: something went wrong, apologise and try again.";
+      }
+      messages.push({ role: "tool", tool_call_id: call.id, content: result });
+    }
+  }
+
+  // Safety net: the payment info must always reach the customer word for word.
+  if (ctx.placed) {
+    const payText = ctx.placed.payment_url
+      ? `Pay here: ${ctx.placed.payment_url}`
+      : manualUpiText(shop, ctx.placed);
+    const key = ctx.placed.payment_url ?? shop.upi_id;
+    if (!reply || (key && !reply.includes(key))) reply = `${reply}\n\n${payText}`.trim();
+  }
+  return reply || "Sorry, I didn't get that. Could you say it again?";
+}
+
+/**
+ * Entry point for one incoming customer message (from WhatsApp or the test chat).
+ * Saves it, runs the AI if the bot is active, saves the reply and returns it.
+ * Returns null when nothing should be sent (duplicate, bot paused, etc.).
+ */
+export async function handleCustomerMessage(opts: {
+  shop: Shop;
+  customer: Customer;
+  text: string | null;
+  waMessageId?: string;
+}): Promise<string | null> {
+  const { shop, customer, waMessageId } = opts;
+  const text = opts.text ?? "[customer sent a non-text message]";
+
+  const { error } = await db()
+    .from("messages")
+    .insert({ shop_id: shop.id, customer_id: customer.id, role: "customer", body: text, wa_message_id: waMessageId ?? null });
+  if (error?.code === "23505") return null; // Meta re-delivered a message we already handled.
+  if (error) throw error;
+  await db().from("customers").update({ last_message_at: new Date().toISOString() }).eq("id", customer.id);
+
+  if (!shop.bot_enabled || customer.bot_paused) return null;
+
+  let reply: string;
+  if (opts.text === null) {
+    reply = "Sorry, I can only read text messages for now 🙏 Please type your question.";
+  } else if (/^\s*stop\s*$/i.test(opts.text)) {
+    await db().from("customers").update({ opted_in: false }).eq("id", customer.id);
+    reply = "You won't receive offers from us any more. You can still message us any time to order.";
+  } else {
+    try {
+      reply = await runAgent(shop, customer);
+    } catch (e) {
+      console.error("[agent] failed:", e);
+      reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
+    }
+  }
+
+  await db().from("messages").insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: reply });
+  return reply;
+}

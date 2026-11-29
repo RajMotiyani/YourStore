@@ -1,0 +1,171 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { getOwnerShop } from "@/lib/shop";
+import { sendWhatsAppText } from "@/lib/whatsapp";
+import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
+import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus } from "@/lib/types";
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
+// ---------- settings ----------
+
+export async function saveSettings(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const digits = (s: string) => s.replace(/\D/g, "");
+  const update: Record<string, unknown> = {
+    name: str(form, "name") || "My Shop",
+    description: str(form, "description"),
+    city: str(form, "city"),
+    languages: str(form, "languages"),
+    upi_id: str(form, "upi_id"),
+    delivery_fee: Number(str(form, "delivery_fee")) || 0,
+    delivery_areas: str(form, "delivery_areas"),
+    hours: str(form, "hours"),
+    extra_instructions: str(form, "extra_instructions"),
+    owner_whatsapp: digits(str(form, "owner_whatsapp")),
+    wa_phone_number_id: str(form, "wa_phone_number_id") || null,
+    bot_enabled: form.get("bot_enabled") === "on",
+  };
+  // Only replace the token when a new one is typed (we never show the saved one).
+  const token = str(form, "wa_access_token");
+  if (token) update.wa_access_token = token;
+  const { error } = await supabase.from("shops").update(update).eq("id", shop.id);
+  if (error) throw new Error(error.message);
+  revalidatePath("/dashboard", "layout");
+}
+
+// ---------- products ----------
+
+export async function saveProduct(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const id = str(form, "id");
+  const row = {
+    shop_id: shop.id,
+    name: str(form, "name"),
+    description: str(form, "description"),
+    category: str(form, "category"),
+    price: Number(str(form, "price")) || 0,
+    image_url: str(form, "image_url"),
+    in_stock: form.get("in_stock") === "on",
+  };
+  if (!row.name) throw new Error("Product name is required");
+  const { error } = id
+    ? await supabase.from("products").update(row).eq("id", id)
+    : await supabase.from("products").insert(row);
+  if (error) throw new Error(error.message);
+  revalidatePath("/dashboard/products");
+}
+
+export async function toggleStock(form: FormData) {
+  const { supabase } = await getOwnerShop();
+  await supabase
+    .from("products")
+    .update({ in_stock: form.get("in_stock") === "true" })
+    .eq("id", str(form, "id"));
+  revalidatePath("/dashboard/products");
+}
+
+export async function deleteProduct(form: FormData) {
+  const { supabase } = await getOwnerShop();
+  await supabase.from("products").delete().eq("id", str(form, "id"));
+  revalidatePath("/dashboard/products");
+}
+
+/** Bulk add from CSV text: name,price,category,description (header row optional). */
+export async function importProducts(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const rows = str(form, "csv")
+    .split(/\r?\n/)
+    .map((l) => l.split(",").map((c) => c.trim()))
+    .filter((c) => c[0] && !/^name$/i.test(c[0]) && !isNaN(Number(c[1])));
+  if (rows.length === 0) return;
+  const { error } = await supabase.from("products").insert(
+    rows.map(([name, price, category = "", ...desc]) => ({
+      shop_id: shop.id,
+      name,
+      price: Number(price),
+      category,
+      description: desc.join(", "),
+    }))
+  );
+  if (error) throw new Error(error.message);
+  revalidatePath("/dashboard/products");
+}
+
+// ---------- orders ----------
+
+const CUSTOMER_UPDATE: Partial<Record<OrderStatus, string>> = {
+  paid: "✅ Payment received for order #{n}. Thank you!",
+  preparing: "👩‍🍳 Your order #{n} is being prepared.",
+  out_for_delivery: "🛵 Your order #{n} is out for delivery!",
+  delivered: "🎉 Order #{n} delivered. Hope you love it! Reply anytime to order again.",
+  cancelled: "Your order #{n} has been cancelled. Message us if you have any questions.",
+};
+
+export async function setOrderStatus(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const status = str(form, "status") as OrderStatus;
+  if (!ORDER_STATUSES.includes(status)) throw new Error("Bad status");
+  const patch: Record<string, unknown> = { status };
+  if (status === "paid") patch.paid_at = new Date().toISOString();
+  const { data: order } = await supabase
+    .from("orders")
+    .update(patch)
+    .eq("id", str(form, "id"))
+    .select("*, customers(wa_number, is_test)")
+    .single();
+
+  const template = CUSTOMER_UPDATE[status];
+  if (order && template) {
+    const text = template.replace("{n}", String(order.order_number));
+    await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });
+    if (!order.customers?.is_test) {
+      try {
+        await sendWhatsAppText(shop, order.customers.wa_number, text);
+      } catch (e) {
+        console.warn("status update not sent:", (e as Error).message);
+      }
+    }
+  }
+  revalidatePath("/dashboard");
+}
+
+// ---------- chats ----------
+
+export async function setBotPaused(form: FormData) {
+  const { supabase } = await getOwnerShop();
+  const id = str(form, "customer_id");
+  await supabase.from("customers").update({ bot_paused: form.get("paused") === "true" }).eq("id", id);
+  revalidatePath(`/dashboard/chats/${id}`);
+}
+
+export async function ownerReply(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const id = str(form, "customer_id");
+  const body = str(form, "body");
+  if (!body) return;
+  const { data: customer } = await supabase.from("customers").select("*").eq("id", id).single();
+  if (!customer) throw new Error("Customer not found");
+  if (!customer.is_test) await sendWhatsAppText(shop, customer.wa_number, body);
+  await supabase.from("messages").insert({ shop_id: shop.id, customer_id: id, role: "owner", body });
+  // Owner stepped in, so the bot stays quiet until they hand it back.
+  await supabase.from("customers").update({ bot_paused: true }).eq("id", id);
+  revalidatePath(`/dashboard/chats/${id}`);
+}
+
+// ---------- test chat (no WhatsApp needed) ----------
+
+export async function sendTestMessage(form: FormData) {
+  const { shop } = await getOwnerShop();
+  const text = str(form, "text");
+  if (!text) return;
+  const customer = await getOrCreateCustomer(shop.id, TEST_NUMBER, "Test customer", true);
+  await handleCustomerMessage({ shop, customer, text });
+  revalidatePath("/dashboard/test-chat");
+}
+
+export async function resetTestChat() {
+  const { supabase, shop } = await getOwnerShop();
+  await supabase.from("customers").delete().eq("shop_id", shop.id).eq("wa_number", TEST_NUMBER);
+  revalidatePath("/dashboard/test-chat");
+}

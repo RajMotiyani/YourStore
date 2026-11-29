@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { verifyRazorpaySignature } from "@/lib/payments";
+import { sendWhatsAppText } from "@/lib/whatsapp";
+import { notifyOwner } from "@/lib/agent";
+import { rupees } from "@/lib/types";
+
+export const runtime = "nodejs";
+
+// Razorpay calls this when a payment link is paid.
+export async function POST(req: Request) {
+  const raw = await req.text();
+  if (!verifyRazorpaySignature(raw, req.headers.get("x-razorpay-signature"))) {
+    return new Response("Bad signature", { status: 401 });
+  }
+  const event = JSON.parse(raw);
+  if (event.event !== "payment_link.paid") return NextResponse.json({ ignored: event.event });
+
+  const link = event.payload?.payment_link?.entity;
+  const orderId = link?.reference_id || link?.notes?.order_id;
+  if (!orderId) return NextResponse.json({ ignored: "no order id" });
+
+  const db = supabaseAdmin() as any;
+  const { data: order } = await db
+    .from("orders")
+    .update({ status: "paid", paid_at: new Date().toISOString() })
+    .eq("id", orderId)
+    .eq("status", "awaiting_payment")
+    .select("*, customers(wa_number, name, is_test), shops(*)")
+    .maybeSingle();
+  if (!order) return NextResponse.json({ ok: true, note: "already handled" });
+
+  const shop = order.shops;
+  const customer = order.customers;
+  const thanks = `✅ Payment of ${rupees(order.total)} received for order #${order.order_number}. Thank you! We'll update you when it's on the way.`;
+  if (!customer.is_test) {
+    try {
+      await sendWhatsAppText(shop, customer.wa_number, thanks);
+    } catch (e) {
+      console.warn("[razorpay] customer notify failed", e);
+    }
+    await notifyOwner(shop, `💰 Order #${order.order_number} is PAID (${rupees(order.total)}) by ${customer.name || "+" + customer.wa_number}.`);
+  }
+  await db.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: thanks });
+  return NextResponse.json({ ok: true });
+}
