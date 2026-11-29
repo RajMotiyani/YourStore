@@ -71,7 +71,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                     </select>
                     <button className="secondary">Update</button>
                   </form>
-                  {o.payment_url && <a className="muted" href={o.payment_url} target="_blank">payment link</a>}
+                  <div className="row" style={{ marginTop: 4 }}>
+                    <a className="muted" href={`/track/${o.id}`} target="_blank" rel="noreferrer">Tracking page ↗</a>
+                    {o.payment_url && <a className="muted" href={o.payment_url} target="_blank">payment link</a>}
+                  </div>
                 </td>
               </tr>
             ))}

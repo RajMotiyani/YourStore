@@ -2,9 +2,10 @@ import "server-only";
 import { supabaseAdmin } from "./supabase/admin";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
+import { orderOneLine, orderStatusText, trackUrl, type TrackedOrder } from "./tracking";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
-import { isGreeting, isMenuRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
+import { isGreeting, isMenuRequest, isTrackRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
 import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
@@ -407,7 +408,8 @@ ${shop.shop_phone ? `- Shop phone (for calls): ${shop.shop_phone}` : ""}
 ${shop.instagram ? `- Instagram: ${shop.instagram}` : ""}
 ${shop.offers ? `- Current offers (you may tell customers about them, but cart totals do not apply discounts automatically; if asked, say the shop applies the offer when confirming): ${shop.offers}` : ""}
 - Shop page with photos, filters and a cart: ${shopPageUrl(shop)} . Share this link when the customer wants to browse everything, see the full catalogue or many photos. If they send an order from the shop page, check it with add_to_cart for each item and continue as normal.
-- A menu of buttons (see items in stock, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
+- If the customer asks about an order they already placed (status, delivery, where is it), tell them to tap *Track my order* or type *track*.
+- A menu of buttons (see items in stock, track my order, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
 
 HOW TO SELL:
 1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
@@ -464,10 +466,36 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
   }
 
   // The payment details always come from our code, word for word.
-  if (ctx.placed) reply = `${reply}\n\n${paymentInstructions(shop, ctx.placed)}`.trim();
+  if (ctx.placed)
+    reply = `${reply}\n\n${paymentInstructions(shop, ctx.placed)}\n\nTrack your order any time: ${trackUrl(ctx.placed)}`.trim();
   if (!reply && ctx.photos.length) reply = "Here you go 👇";
   reply = toWhatsAppFormat(reply);
   return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
+}
+
+/** "Track my order": the latest order in detail (with a pay QR if unpaid), older ones in one line. */
+async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: string; photos: Photo[] }> {
+  const { data } = await db()
+    .from("orders")
+    .select("*")
+    .eq("customer_id", customer.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
+  const orders = (data ?? []) as TrackedOrder[];
+  if (orders.length === 0)
+    return { reply: "You don't have any orders with us yet. Tap *See items in stock* to start shopping 🛍️", photos: [] };
+  // Show an order that is still on its way first; otherwise the latest one.
+  const main = orders.find((o) => !["delivered", "cancelled"].includes(o.status)) ?? orders[0];
+  let reply = orderStatusText(main);
+  const photos: Photo[] = [];
+  if (main.status === "awaiting_payment") {
+    reply += `\n\n${paymentInstructions(shop, main)}`;
+    const qr = main.payment_url ? null : paymentQrUrl(shop, main);
+    if (qr) photos.push({ url: qr, caption: `Scan to pay ${rupees(main.total)} · Order #${main.order_number}` });
+  }
+  const others = orders.filter((o) => o.id !== main.id).slice(0, 3);
+  if (others.length) reply += `\n\nYour other orders:\n${others.map(orderOneLine).join("\n")}`;
+  return { reply, photos };
 }
 
 /**
@@ -500,7 +528,10 @@ export async function handleCustomerMessage(opts: {
   let photos: Photo[] = [];
   let options: string[] = [];
   const choice = opts.text ? matchMenu(opts.text) : null;
-  if (choice) {
+  if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
+    ({ reply, photos } = await trackOrders(shop, customer));
+    options = menuOptions(shop);
+  } else if (choice) {
     const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150);
     reply = menuAnswer(choice, shop, products ?? []);
     options = menuOptions(shop);

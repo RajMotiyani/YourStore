@@ -30,6 +30,11 @@ export async function POST(req: Request) {
     .maybeSingle();
   if (!order) return NextResponse.json({ ok: true, note: "already handled" });
 
+  if ("status_history" in order)
+    await db
+      .from("orders")
+      .update({ status_history: [...(order.status_history ?? []), { status: "paid", at: order.paid_at }] })
+      .eq("id", order.id);
   const shop = order.shops;
   const customer = order.customers;
   const stock = await takeStock(order.items ?? []);

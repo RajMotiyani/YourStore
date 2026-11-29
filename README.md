@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql` and `007_storefront.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` and `008_order_tracking.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -205,3 +205,9 @@ The bot links to this page from **See items in stock** and whenever a customer w
 - To try the bot with real-looking products, add the 9 sample clothing products (with photos, colours, sizes and stock) to your own shop: `npm run demo:add`. Remove them again with `npm run demo:remove` (only the samples are removed).
 - The sample photos are drawings in `public/demo/`. Replace them with real photos from the Catalogue page any time.
 - Options written as `Colour / Size` (for example `Red / M`) show as two pickers on the shop page: colour first, then size.
+
+## Track my order
+
+- **📦 Track my order** is in the customer menu. Customers can also type "track", "where is my order" or "mera order kahan hai". The bot shows the latest order with a step-by-step timeline (Ordered, Paid, Preparing, Out for delivery, Delivered), older orders in one line each, and the pay QR again if it's still unpaid.
+- Every order has a tracking page at `/track/<order id>` with the timeline, item photos, total, delivery address, a pay button if unpaid, and WhatsApp/call buttons. The link is sent with the payment request, the confirmation and each status update. Owners can open it from **Tracking page ↗** on the Orders page.
+- Run `supabase/008_order_tracking.sql` once so the timeline shows the time of each step.

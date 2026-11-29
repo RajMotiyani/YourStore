@@ -215,3 +215,6 @@ alter table messages add column if not exists options text[];
 
 -- ---------- Shop web page ----------
 alter table shops add column if not exists wa_display_number text not null default '';
+
+-- ---------- Order tracking ----------
+alter table orders add column if not exists status_history jsonb not null default '[]';

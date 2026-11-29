@@ -8,6 +8,7 @@ import { availableQty, rupees, type Product, type Shop } from "./types";
  */
 export const MENU = {
   stock: "🛍️ See items in stock",
+  track: "📦 Track my order",
   offers: "🎁 Offers",
   call: "📞 Call the shop",
   instagram: "📸 Instagram page",
@@ -31,7 +32,7 @@ export function instagramUrl(v: string) {
 
 /** Menu choices this shop can offer (only the ones it has filled in). */
 export function menuOptions(shop: Shop): string[] {
-  const keys: MenuKey[] = ["stock"];
+  const keys: MenuKey[] = ["stock", "track"];
   if (shop.offers?.trim()) keys.push("offers");
   if (shop.shop_phone?.trim()) keys.push("call");
   if (shop.instagram?.trim()) keys.push("instagram");
@@ -51,6 +52,18 @@ export function matchMenu(text: string): MenuKey | null {
 export const isGreeting = (text: string) =>
   /^\s*(hi+|hii+|hey+|hello+|helo|hlo|namaste|namaskar|good (morning|afternoon|evening)|ram ram|jai shree krishna|salaam|sat sri akal)\b[\s!.,🙏👋]*$/i.test(text);
 
+/** "track", "where is my order", "mera order kahan hai"... (short messages only). */
+export const isTrackRequest = (text: string) => {
+  const t = text.trim().toLowerCase();
+  if (t.length > 60) return false;
+  return (
+    /^(track|tracking|track order|my orders?|order status)[\s?.!]*$/.test(t) ||
+    /\b(track|tracking|status|where|when)\b.*\b(order|parcel|package|delivery)\b/.test(t) ||
+    /\b(mera|my) (order|parcel)\b.*\b(kaha|kahan|kab|where|status)\b/.test(t) ||
+    /\border (kaha|kahan|kab)\b/.test(t)
+  );
+};
+
 export const isMenuRequest = (text: string) => /^\s*(menu|options|main menu)\s*[.!?]*\s*$/i.test(text);
 
 function stockList(shop: Shop, products: Product[]) {
@@ -65,7 +78,7 @@ function stockList(shop: Shop, products: Product[]) {
   return `🛍️ See all ${live.length} items in stock with photos, prices and filters:\n${shopPageUrl(shop)}\n\nA few of them:\n${top.join("\n")}${more}\n\nAdd what you like to the cart there and send it, or just tell me here what you want.`;
 }
 
-export function menuAnswer(key: MenuKey, shop: Shop, products: Product[]): string {
+export function menuAnswer(key: Exclude<MenuKey, "track">, shop: Shop, products: Product[]): string {
   switch (key) {
     case "stock":
       return stockList(shop, products);

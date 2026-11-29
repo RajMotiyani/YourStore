@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "crypto";
 import type { Order, Shop } from "./types";
 import { rupees } from "./types";
+import { trackUrl } from "./tracking";
 
 export const razorpayEnabled = () => !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 
@@ -73,6 +74,6 @@ export function paymentInstructions(shop: Shop, order: Order) {
 }
 
 /** Sent when payment is received (Razorpay webhook or owner marks Paid). */
-export function confirmationText(order: Pick<Order, "order_number" | "total">) {
-  return `✅ Payment of ${rupees(order.total)} received. Your order #${order.order_number} is confirmed! 🎉\nWe'll update you when it's on the way.`;
+export function confirmationText(order: Pick<Order, "id" | "order_number" | "total">) {
+  return `✅ Payment of ${rupees(order.total)} received. Your order #${order.order_number} is confirmed! 🎉\nWe'll update you when it's on the way.\n\nTrack your order: ${trackUrl(order)}`;
 }

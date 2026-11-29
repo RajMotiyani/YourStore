@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { confirmationText } from "@/lib/payments";
+import { trackUrl } from "@/lib/tracking";
 import { getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
 import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
 
@@ -156,8 +157,8 @@ export async function importProducts(form: FormData) {
 
 const CUSTOMER_UPDATE: Partial<Record<OrderStatus, string>> = {
   paid: "", // uses confirmationText()
-  preparing: "👩‍🍳 Your order #{n} is being prepared.",
-  out_for_delivery: "🛵 Your order #{n} is out for delivery!",
+  preparing: "📦 Your order #{n} is being prepared.\nTrack it: {track}",
+  out_for_delivery: "🛵 Your order #{n} is out for delivery!\nTrack it: {track}",
   delivered: "🎉 Order #{n} delivered. Hope you love it! Reply anytime to order again.",
   cancelled: "Your order #{n} has been cancelled. Message us if you have any questions.",
 };
@@ -166,7 +167,7 @@ export async function setOrderStatus(form: FormData) {
   const { supabase, shop } = await getOwnerShop();
   const status = str(form, "status") as OrderStatus;
   if (!ORDER_STATUSES.includes(status)) throw new Error("Bad status");
-  const { data: before } = await supabase.from("orders").select("status, items").eq("id", str(form, "id")).single();
+  const { data: before } = await supabase.from("orders").select("*").eq("id", str(form, "id")).single();
   if (!before) throw new Error("Order not found");
   if (before.status === status) return;
   if (before.status === "cancelled") throw new Error("A cancelled order can't be reopened. Ask the customer to order again.");
@@ -174,12 +175,12 @@ export async function setOrderStatus(form: FormData) {
     throw new Error("This order is already paid, so it can't go back to Awaiting payment. Cancel it instead if needed.");
   const patch: Record<string, unknown> = { status };
   if (status === "paid") patch.paid_at = new Date().toISOString();
-  const { data: order } = await supabase
-    .from("orders")
-    .update(patch)
-    .eq("id", str(form, "id"))
-    .select("*, customers(wa_number, is_test)")
-    .single();
+  // Remember when this status was reached (for the tracking timeline).
+  const history = [...(Array.isArray(before.status_history) ? before.status_history : []), { status, at: new Date().toISOString() }];
+  const update = (p: Record<string, unknown>) =>
+    supabase.from("orders").update(p).eq("id", str(form, "id")).select("*, customers(wa_number, is_test)").single();
+  const { data: order, error: upErr } = await update("status_history" in before ? { ...patch, status_history: history } : patch);
+  if (upErr) throw new Error(upErr.message);
 
   // Stock goes down when the order is paid, and back up if a paid order is cancelled.
   let stockWarning = "";
@@ -191,7 +192,7 @@ export async function setOrderStatus(form: FormData) {
 
   const template = status === "paid" && order ? confirmationText(order) : CUSTOMER_UPDATE[status];
   if (order && template) {
-    const text = template.replace("{n}", String(order.order_number));
+    const text = template.replace("{n}", String(order.order_number)).replace("{track}", trackUrl(order));
     await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });
     if (!order.customers?.is_test) {
       try {
