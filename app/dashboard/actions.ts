@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { confirmationText } from "@/lib/payments";
@@ -41,6 +42,7 @@ export async function saveSettings(form: FormData) {
   const { error } = await supabase.from("shops").update(update).eq("id", shop.id);
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard", "layout");
+  redirect("/dashboard?saved=1");
 }
 
 // ---------- products ----------
