@@ -93,6 +93,15 @@ const TOOLS: ToolDef[] = [
   {
     type: "function",
     function: {
+      name: "send_product_photo",
+      description:
+        "Send the photo of a product to the customer. Use when they ask to see it, or when showing 1-3 suggestions. Only works for products marked 'has photo'.",
+      parameters: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "remove_from_cart",
       description: "Remove a product from the cart.",
       parameters: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"] },
@@ -147,7 +156,10 @@ type ToolContext = {
   customer: Customer;
   products: Product[];
   placed?: Order;
+  photos: Photo[];
 };
+
+export type Photo = { url: string; caption: string };
 
 async function runTool(name: string, args: any, ctx: ToolContext): Promise<string> {
   const { shop, customer, products } = ctx;
@@ -163,6 +175,15 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       items.push({ product_id: p.id, name: p.name, price: Number(p.price), qty, note: args.note || undefined });
       await saveCart(customer.id, { items });
       return "Added.\n" + cartSummary(items, cart.delivery, shop);
+    }
+    case "send_product_photo": {
+      const p = products.find((x) => x.id === args.product_id);
+      if (!p) return "Error: no product with that id.";
+      if (!p.image_url) return `No photo available for ${p.name}. Describe it in words instead.`;
+      if (ctx.photos.length >= 3) return "Photo limit reached for this reply.";
+      if (!ctx.photos.some((x) => x.url === p.image_url))
+        ctx.photos.push({ url: p.image_url, caption: `${p.name} - ${rupees(p.price)}` });
+      return `Photo of ${p.name} will be sent right after your message. Don't paste any link.`;
     }
     case "remove_from_cart": {
       const items = cart.items.filter((i) => i.product_id !== args.product_id);
@@ -251,7 +272,7 @@ function systemPrompt(shop: Shop, products: Product[]) {
   const catalogue = products
     .map(
       (p) =>
-        `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${p.in_stock ? "in stock" : "OUT OF STOCK"}${
+        `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${p.in_stock ? "in stock" : "OUT OF STOCK"}${p.image_url ? " | has photo" : ""}${
           p.description ? ` | ${p.description}` : ""
         }`
     )
@@ -272,7 +293,7 @@ SHOP RULES:
 ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}` : ""}
 
 HOW TO SELL:
-1. Answer questions about products using the catalogue. Suggest 1-3 relevant items.
+1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
 2. When the customer wants something, call add_to_cart (ask for quantity/customisation if needed).
 3. Collect name, delivery address and preferred date, then call set_delivery_details.
 4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
@@ -281,7 +302,7 @@ HOW TO SELL:
 - If you cannot help (complaint, refund, custom order, unclear request after 2 tries, or they ask for a human), call handover_to_owner.`;
 }
 
-async function runAgent(shop: Shop, customer: Customer): Promise<string> {
+async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string; photos: Photo[] }> {
   const [{ data: products }, { data: history }] = await Promise.all([
     db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150),
     db()
@@ -298,7 +319,7 @@ async function runAgent(shop: Shop, customer: Customer): Promise<string> {
     else messages.push({ role: "assistant", content: m.role === "owner" ? `[Shop owner wrote] ${m.body}` : m.body });
   }
 
-  const ctx: ToolContext = { shop, customer, products: products ?? [] };
+  const ctx: ToolContext = { shop, customer, products: products ?? [], photos: [] };
   let reply = "";
   for (let step = 0; step < 6; step++) {
     const res = await chat(messages, TOOLS);
@@ -331,7 +352,8 @@ async function runAgent(shop: Shop, customer: Customer): Promise<string> {
     const key = ctx.placed.payment_url ?? shop.upi_id;
     if (!reply || (key && !reply.includes(key))) reply = `${reply}\n\n${payText}`.trim();
   }
-  return reply || "Sorry, I didn't get that. Could you say it again?";
+  if (!reply && ctx.photos.length) reply = "Here you go 👇";
+  return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
 }
 
 /**
@@ -344,7 +366,7 @@ export async function handleCustomerMessage(opts: {
   customer: Customer;
   text: string | null;
   waMessageId?: string;
-}): Promise<string | null> {
+}): Promise<{ reply: string; photos: Photo[] } | null> {
   const { shop, customer, waMessageId } = opts;
   const text = opts.text ?? "[customer sent a non-text message]";
 
@@ -358,6 +380,7 @@ export async function handleCustomerMessage(opts: {
   if (!shop.bot_enabled || customer.bot_paused) return null;
 
   let reply: string;
+  let photos: Photo[] = [];
   if (opts.text === null) {
     reply = "Sorry, I can only read text messages for now 🙏 Please type your question.";
   } else if (/^\s*stop\s*$/i.test(opts.text)) {
@@ -365,7 +388,7 @@ export async function handleCustomerMessage(opts: {
     reply = "You won't receive offers from us any more. You can still message us any time to order.";
   } else {
     try {
-      reply = await runAgent(shop, customer);
+      ({ reply, photos } = await runAgent(shop, customer));
     } catch (e) {
       console.error("[agent] failed:", e);
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
@@ -373,5 +396,10 @@ export async function handleCustomerMessage(opts: {
   }
 
   await db().from("messages").insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: reply });
-  return reply;
+  for (const ph of photos) {
+    await db()
+      .from("messages")
+      .insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: ph.caption, image_url: ph.url });
+  }
+  return { reply, photos };
 }

@@ -10,7 +10,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   if (!customer) notFound();
   const { data: messages } = await supabase
     .from("messages")
-    .select("id, role, body, created_at")
+    .select("id, role, body, created_at, image_url")
     .eq("customer_id", id)
     .order("created_at")
     .limit(300);

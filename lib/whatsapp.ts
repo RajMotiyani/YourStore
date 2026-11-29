@@ -26,6 +26,29 @@ export async function sendWhatsAppText(shop: Pick<Shop, "wa_phone_number_id" | "
   return res.json();
 }
 
+/** Send a photo (public URL) with an optional caption. */
+export async function sendWhatsAppImage(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  link: string,
+  caption = ""
+) {
+  const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
+  const res = await fetch(`${GRAPH()}/${shop.wa_phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "image",
+      image: { link, caption: caption.slice(0, 1000) },
+    }),
+  });
+  if (!res.ok) throw new Error(`WhatsApp image send failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
 /** Check the X-Hub-Signature-256 header so only Meta can call our webhook. */
 export function verifyMetaSignature(rawBody: string, header: string | null): boolean {
   const secret = process.env.WHATSAPP_APP_SECRET;

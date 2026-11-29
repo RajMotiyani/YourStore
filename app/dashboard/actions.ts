@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -45,15 +46,33 @@ export async function saveProduct(form: FormData) {
     description: str(form, "description"),
     category: str(form, "category"),
     price: Number(str(form, "price")) || 0,
-    image_url: str(form, "image_url"),
     in_stock: form.get("in_stock") === "on",
-  };
+  } as Record<string, unknown>;
   if (!row.name) throw new Error("Product name is required");
+
+  const photo = form.get("photo");
+  if (photo instanceof File && photo.size > 0) {
+    row.image_url = await uploadPhoto(shop.id, photo);
+  } else if (form.get("remove_photo") === "on") {
+    row.image_url = "";
+  }
   const { error } = id
     ? await supabase.from("products").update(row).eq("id", id)
     : await supabase.from("products").insert(row);
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard/products");
+}
+
+async function uploadPhoto(shopId: string, file: File) {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file (JPG or PNG).");
+  if (file.size > 5 * 1024 * 1024) throw new Error("Photo is too big. Please use one under 5 MB.");
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  const path = `${shopId}/${crypto.randomUUID()}.${ext}`;
+  // Uploaded with the server key; the bucket is public so WhatsApp can fetch the photo.
+  const storage = supabaseAdmin().storage.from("product-images");
+  const { error } = await storage.upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw new Error(`Photo upload failed: ${error.message}. Did you run supabase/002_product_photos.sql?`);
+  return storage.getPublicUrl(path).data.publicUrl;
 }
 
 export async function toggleStock(form: FormData) {

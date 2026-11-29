@@ -1,4 +1,4 @@
-type Msg = { id: string; role: string; body: string; created_at: string };
+type Msg = { id: string; role: string; body: string; created_at: string; image_url?: string | null };
 
 const WHO: Record<string, string> = { customer: "Customer", bot: "Bot", owner: "You" };
 
@@ -11,6 +11,9 @@ export function Messages({ messages }: { messages: Msg[] }) {
           <div className="who">
             {WHO[m.role] ?? m.role} · {new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
           </div>
+          {m.image_url && (
+            <img src={m.image_url} alt="" style={{ display: "block", maxWidth: 220, borderRadius: 8, marginBottom: 4 }} />
+          )}
           {m.body}
         </div>
       ))}

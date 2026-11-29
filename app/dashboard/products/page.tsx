@@ -19,9 +19,18 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <div className="field"><label>Name</label><input name="name" required defaultValue={editing?.name} placeholder="Chocolate truffle cake (1 kg)" /></div>
           <div className="field"><label>Price (₹)</label><input name="price" type="number" step="0.01" min="0" required defaultValue={editing?.price} /></div>
           <div className="field"><label>Category</label><input name="category" defaultValue={editing?.category} placeholder="Cakes" /></div>
-          <div className="field"><label>Image URL (optional)</label><input name="image_url" defaultValue={editing?.image_url} /></div>
+          <div className="field">
+            <label>Photo {editing?.image_url ? "(choose a new one to replace)" : "(optional, under 5 MB)"}</label>
+            <input name="photo" type="file" accept="image/*" />
+          </div>
         </div>
         <div className="field"><label>Description (flavours, sizes, eggless?, how many it serves)</label><textarea name="description" defaultValue={editing?.description} /></div>
+        {editing?.image_url && (
+          <div className="row" style={{ marginBottom: 12 }}>
+            <img src={editing.image_url} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: 6 }} />
+            <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_photo" style={{ width: "auto" }} /> Remove photo</label>
+          </div>
+        )}
         <div className="row">
           <label className="row" style={{ margin: 0 }}><input type="checkbox" name="in_stock" defaultChecked={editing?.in_stock ?? true} style={{ width: "auto" }} /> In stock</label>
           <span className="spacer" />
@@ -38,7 +47,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <tbody>
             {products.map((p) => (
               <tr key={p.id}>
-                <td><b>{p.name}</b><div className="muted">{p.description}</div></td>
+                <td>
+                  <div className="row" style={{ flexWrap: "nowrap" }}>
+                    {p.image_url ? (
+                      <img src={p.image_url} alt="" width={48} height={48} style={{ objectFit: "cover", borderRadius: 6 }} />
+                    ) : (
+                      <a href={`/dashboard/products?edit=${p.id}`} className="muted" style={{ width: 48, fontSize: 11 }}>+ photo</a>
+                    )}
+                    <div><b>{p.name}</b><div className="muted">{p.description}</div></div>
+                  </div>
+                </td>
                 <td>{p.category}</td>
                 <td>{rupees(p.price)}</td>
                 <td>

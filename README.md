@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success".
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database before product photos were added, also run `supabase/002_product_photos.sql` once.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -136,7 +136,7 @@ Going live needs Razorpay KYC and live keys (about 2% fee per payment).
 
 ## Not built yet (see the PRD)
 
-Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup (one-click WhatsApp connect), product photos and list menus in chat, voice notes, khata, delivery booking.
+Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup (one-click WhatsApp connect), list menus in chat, voice notes, khata, delivery booking.
 
 ## Troubleshooting
 
@@ -146,4 +146,5 @@ Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup
 | Bot doesn't reply on WhatsApp | Vercel **Logs** for errors; Phone number ID saved in Settings; webhook subscribed to **messages**; token not expired |
 | Bot replies "I'm having trouble" | AI key missing or rate-limited; check Vercel logs for `[ai] provider failed` |
 | Webhook returns 401 | `WHATSAPP_APP_SECRET` is wrong |
+| "Photo upload failed" | Run `supabase/002_product_photos.sql` in the Supabase SQL Editor |
 | Dashboard redirects to login forever | Supabase URL/keys wrong, or email not confirmed |

@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { parseIncoming, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
+import { parseIncoming, sendWhatsAppImage, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
 import type { Shop } from "@/lib/types";
 
@@ -66,6 +66,14 @@ async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
   }
 
   const customer = await getOrCreateCustomer(shop.id, msg.from, msg.name);
-  const reply = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
-  if (reply) await sendWhatsAppText(shop, msg.from, reply);
+  const result = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
+  if (!result) return;
+  await sendWhatsAppText(shop, msg.from, result.reply);
+  for (const photo of result.photos) {
+    try {
+      await sendWhatsAppImage(shop, msg.from, photo.url, photo.caption);
+    } catch (e) {
+      console.warn("[webhook] photo not sent:", (e as Error).message);
+    }
+  }
 }
