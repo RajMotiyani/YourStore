@@ -63,7 +63,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                       <button title="Check your UPI app first. This confirms the order and tells the customer.">Mark paid and confirm</button>
                     </form>
                   )}
-                  <form action={setOrderStatus} className="row" style={{ marginTop: 6 }}>
+                  {/* key: re-create the form when the status changes, so the dropdown shows the new status */}
+                  <form key={`${o.id}-${o.status}`} action={setOrderStatus} className="row" style={{ marginTop: 6 }}>
                     <input type="hidden" name="id" value={o.id} />
                     <select name="status" defaultValue={o.status} style={{ width: "auto" }}>
                       {ORDER_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
