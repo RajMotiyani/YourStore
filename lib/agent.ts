@@ -338,7 +338,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       }
       return `Order #${order.order_number} created and WAITING FOR PAYMENT (not confirmed yet). Total ${rupees(order.total)}. The payment details${
         qr ? " and QR code" : ""
-      } are added automatically after your message, so do NOT repeat them and do NOT say the order is placed or confirmed. Write one short friendly line asking the customer to complete the payment to confirm the order.`;
+      } are sent automatically right after your message (below it), so do NOT repeat them or say "above" and do NOT say the order is placed or confirmed. Write one short friendly line asking the customer to complete the payment to confirm the order.`;
     }
     case "handover_to_owner": {
       await db().from("customers").update({ bot_paused: true }).eq("id", customer.id);
