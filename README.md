@@ -48,12 +48,19 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 
 > Free Supabase projects pause after about a week with no activity. If the dashboard stops loading, open Supabase and click **Restore**.
 
-### 2. AI key, about 5 minutes (you need at least one)
+### 2. AI keys, about 5 minutes each (at least one, ideally two or three)
 
-- **Gemini (recommended):** go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey), click **Create API key**, paste it into `GEMINI_API_KEY`.
-- **Groq (backup):** sign up at [console.groq.com](https://console.groq.com), open **API Keys > Create**, paste into `GROQ_API_KEY`.
+The bot tries free models in this order and moves to the next one when a model is busy, rate-limited, slow (over 25 seconds) or retired. A model that failed is skipped for a while (1 minute if busy, 30 minutes if retired), so customers don't wait for it.
 
-If you set both, Gemini is used first and Groq takes over when Gemini fails or hits its free limit. If Google retires the model name in `.env.example`, set `GEMINI_MODEL` to the current Flash model listed in AI Studio.
+| Provider | Get a free key | Put it in `.env.local` as |
+| --- | --- | --- |
+| Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) > Create API key | `GEMINI_API_KEY` |
+| Groq | [console.groq.com/keys](https://console.groq.com/keys) > Create API Key | `GROQ_API_KEY` |
+| Cerebras | [cloud.cerebras.ai](https://cloud.cerebras.ai) > API Keys | `CEREBRAS_API_KEY` |
+| Mistral | [console.mistral.ai](https://console.mistral.ai) > API Keys (free "Experiment" plan) | `MISTRAL_API_KEY` |
+| OpenRouter | [openrouter.ai/keys](https://openrouter.ai/keys) (uses its `:free` models) | `OPENROUTER_API_KEY` |
+
+Providers rename models often. If the Command Prompt shows `[ai] ... failed: 404`, that model is retired; the bot will use the next one, and you can set the provider's current model name with `GEMINI_MODELS`, `GROQ_MODELS` and so on (see `.env.example`). The log line `[ai] answered by ...` shows which model replied.
 
 ### 3. Try it locally (no WhatsApp yet)
 
@@ -164,7 +171,7 @@ Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup
 | --- | --- |
 | Meta says "callback URL couldn't be validated" | `WHATSAPP_VERIFY_TOKEN` in Vercel matches exactly, and you redeployed after adding it |
 | Bot doesn't reply on WhatsApp | Vercel **Logs** for errors; Phone number ID saved in Settings; webhook subscribed to **messages**; token not expired |
-| Bot replies "I'm having trouble" | AI key missing or rate-limited; check Vercel logs for `[ai] provider failed` |
+| Bot replies "I'm having trouble" | Every AI model failed. Check the logs for `[ai] ... failed` lines: 401/403 = wrong key, 404 = retired model name, 429 = free limit used up. Add another provider's key |
 | Webhook returns 401 | `WHATSAPP_APP_SECRET` is wrong |
 | "Photo upload failed" | Run `supabase/002_product_photos.sql` in the Supabase SQL Editor |
 | Bot says "not enough stock" for everything | Run `supabase/003_stock_and_options.sql` |
