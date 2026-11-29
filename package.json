@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "demo:add": "node --no-warnings scripts/demo-products.mjs",
-    "demo:remove": "node --no-warnings scripts/demo-products.mjs --remove"
+    "demo:remove": "node --no-warnings scripts/demo-products.mjs --remove",
+    "dev:phone": "next dev -H 0.0.0.0"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
