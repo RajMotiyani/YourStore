@@ -1,4 +1,4 @@
-import { availableQty, rupees, stockLabel, type Product, type Shop } from "./types";
+import { availableQty, rupees, type Product, type Shop } from "./types";
 
 /**
  * The customer menu: fixed choices the bot shows at the start of a chat (and when
@@ -13,6 +13,13 @@ export const MENU = {
   instagram: "📸 Instagram page",
 } as const;
 export type MenuKey = keyof typeof MENU;
+
+/** Public shop page with photos and filters. Relative when the app URL isn't set (works in Test the bot). */
+export function shopPageUrl(shop: Pick<Shop, "id">) {
+  const u = process.env.NEXT_PUBLIC_APP_URL ?? "";
+  const base = u && !u.includes("your-app") ? u.replace(/\/$/, "") : "";
+  return `${base}/shop/${shop.id}`;
+}
 
 export function instagramUrl(v: string) {
   const s = v.trim();
@@ -42,31 +49,22 @@ export function matchMenu(text: string): MenuKey | null {
 
 export const isMenuRequest = (text: string) => /^\s*(menu|options|main menu)\s*[.!?]*\s*$/i.test(text);
 
-function stockList(products: Product[]) {
+function stockList(shop: Shop, products: Product[]) {
   const live = products.filter((p) => availableQty(p) !== 0);
   if (live.length === 0) return "Sorry, everything is sold out right now. Please check again soon 🙏";
-  const groups = new Map<string, string[]>();
-  for (const p of live.slice(0, 40)) {
-    const opts = (p.variants ?? [])
-      .filter((v) => availableQty(p, v.name) !== 0)
-      .map((v) => v.name)
-      .join(", ");
-    const left = stockLabel(availableQty(p));
-    const line = `• *${p.name}*: ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""}${opts ? ` (${opts})` : ""}${left ? `, ${left}` : ""}`;
-    const cat = p.category?.trim() || "";
-    groups.set(cat, [...(groups.get(cat) ?? []), line]);
-  }
-  const body = [...groups.entries()]
-    .map(([cat, lines]) => (cat ? `*${cat}*\n${lines.join("\n")}` : lines.join("\n")))
-    .join("\n\n");
-  const more = live.length > 40 ? `\n\n…and ${live.length - 40} more. Ask me for anything specific.` : "";
-  return `Here's what's in stock now:\n\n${body}${more}\n\nTell me which one you like and I can send a photo or take your order.`;
+  // A short teaser here; the full catalogue with photos and filters is on the shop page.
+  const top = live.slice(0, 6).map((p) => {
+    const opts = (p.variants ?? []).filter((v) => availableQty(p, v.name) !== 0).map((v) => v.name);
+    return `• ${p.name}: ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""}${opts.length ? ` (${opts.join(", ")})` : ""}`;
+  });
+  const more = live.length > 6 ? `\n…and ${live.length - 6} more` : "";
+  return `🛍️ See all ${live.length} items in stock with photos, prices and filters:\n${shopPageUrl(shop)}\n\nA few of them:\n${top.join("\n")}${more}\n\nAdd what you like to the cart there and send it, or just tell me here what you want.`;
 }
 
 export function menuAnswer(key: MenuKey, shop: Shop, products: Product[]): string {
   switch (key) {
     case "stock":
-      return stockList(products);
+      return stockList(shop, products);
     case "offers":
       return shop.offers.trim() ? `🎁 *Current offers*\n\n${shop.offers.trim()}` : "No special offers right now. Check again soon!";
     case "call": {

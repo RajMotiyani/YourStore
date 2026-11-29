@@ -31,6 +31,7 @@ export async function saveSettings(form: FormData) {
     shop_phone: str(form, "shop_phone"),
     instagram: str(form, "instagram"),
     offers: str(form, "offers"),
+    wa_display_number: digits(str(form, "wa_display_number")),
   };
   // Only replace the token when a new one is typed (we never show the saved one).
   const qr = form.get("upi_qr");

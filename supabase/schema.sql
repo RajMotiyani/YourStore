@@ -212,3 +212,6 @@ alter table shops add column if not exists shop_phone text not null default '';
 alter table shops add column if not exists instagram text not null default '';
 alter table shops add column if not exists offers text not null default '';
 alter table messages add column if not exists options text[];
+
+-- ---------- Shop web page ----------
+alter table shops add column if not exists wa_display_number text not null default '';

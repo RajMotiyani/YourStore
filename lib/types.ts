@@ -19,6 +19,7 @@ export type Shop = {
   shop_phone: string;
   instagram: string;
   offers: string;
+  wa_display_number: string;
 };
 
 export type Product = {

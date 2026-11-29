@@ -1,0 +1,469 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { availableQty, priceFor, rupees, type Product } from "@/lib/types";
+import { sendToTestChat } from "./actions";
+
+export type PublicShop = {
+  id: string;
+  name: string;
+  description: string;
+  city: string;
+  hours: string;
+  delivery_fee: number;
+  delivery_areas: string;
+  shop_phone: string;
+  instagram: string;
+  offers: string;
+  /** Digits of the WhatsApp number customers message. */
+  whatsapp: string;
+  connected: boolean;
+  optionsLabel: string;
+};
+
+type P = Product & { created_at: string };
+type Line = { key: string; product_id: string; name: string; variant: string | null; price: number; qty: number; image: string };
+type Sort = "new" | "low" | "high" | "name";
+
+const mainImage = (p: P) => p.image_url || (p.variants ?? []).find((v) => v.image_url)?.image_url || "";
+const prices = (p: P) => {
+  const vs = p.variants ?? [];
+  const list = vs.length ? vs.map((v) => priceFor(p, v.name)) : [Number(p.price)];
+  return { min: Math.min(...list), max: Math.max(...list) };
+};
+const inStock = (p: P) => availableQty(p) !== 0;
+const waNumber = (d: string) => (d.length === 10 ? `91${d}` : d);
+const igUrl = (v: string) =>
+  /^https?:\/\//i.test(v) ? v : `https://instagram.com/${v.replace(/^@/, "").replace(/^(www\.)?instagram\.com\//i, "")}`;
+
+export function Storefront({ shop, products, initialQuery }: { shop: PublicShop; products: P[]; initialQuery: string }) {
+  const [query, setQuery] = useState(initialQuery);
+  const [cats, setCats] = useState<string[]>([]);
+  const [opts, setOpts] = useState<string[]>([]);
+  const [onlyInStock, setOnlyInStock] = useState(true);
+  const [minP, setMinP] = useState("");
+  const [maxP, setMaxP] = useState("");
+  const [sort, setSort] = useState<Sort>("new");
+  const [open, setOpen] = useState<P | null>(null);
+  const [cart, setCart] = useState<Line[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  // Keep the cart on this phone between visits.
+  const storeKey = `cart:${shop.id}`;
+  useEffect(() => {
+    try {
+      setCart(JSON.parse(localStorage.getItem(storeKey) || "[]"));
+    } catch {}
+  }, [storeKey]);
+  useEffect(() => {
+    localStorage.setItem(storeKey, JSON.stringify(cart));
+  }, [cart, storeKey]);
+
+  const allCats = useMemo(() => [...new Set(products.map((p) => p.category?.trim()).filter(Boolean))].sort(), [products]);
+  const allOpts = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const p of products) for (const v of p.variants ?? []) if (v.name.trim()) seen.set(v.name.trim().toLowerCase(), v.name.trim());
+    return [...seen.values()].sort();
+  }, [products]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const lo = minP === "" ? -Infinity : Number(minP);
+    const hi = maxP === "" ? Infinity : Number(maxP);
+    const list = products.filter((p) => {
+      if (onlyInStock && !inStock(p)) return false;
+      if (cats.length && !cats.includes(p.category?.trim())) return false;
+      if (opts.length) {
+        const ok = (p.variants ?? []).some(
+          (v) => opts.some((o) => o.toLowerCase() === v.name.trim().toLowerCase()) && (!onlyInStock || availableQty(p, v.name) !== 0)
+        );
+        if (!ok) return false;
+      }
+      const pr = prices(p);
+      if (pr.max < lo || pr.min > hi) return false;
+      if (q) {
+        const hay = `${p.name} ${p.category} ${p.description} ${(p.variants ?? []).map((v) => v.name).join(" ")}`.toLowerCase();
+        if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+      }
+      return true;
+    });
+    const by: Record<Sort, (a: P, b: P) => number> = {
+      new: (a, b) => b.created_at.localeCompare(a.created_at),
+      low: (a, b) => prices(a).min - prices(b).min,
+      high: (a, b) => prices(b).min - prices(a).min,
+      name: (a, b) => a.name.localeCompare(b.name),
+    };
+    // Sold-out items (when shown) always go last.
+    return list.sort((a, b) => Number(!inStock(a)) - Number(!inStock(b)) || by[sort](a, b));
+  }, [products, query, cats, opts, onlyInStock, minP, maxP, sort]);
+
+  const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const activeFilters = cats.length + opts.length + (minP ? 1 : 0) + (maxP ? 1 : 0) + (onlyInStock ? 0 : 1);
+  const clearFilters = () => {
+    setCats([]);
+    setOpts([]);
+    setMinP("");
+    setMaxP("");
+    setOnlyInStock(true);
+    setQuery("");
+  };
+
+  const count = cart.reduce((s, l) => s + l.qty, 0);
+  function addToCart(p: P, variant: string | null, qty: number) {
+    const key = `${p.id}:${variant ?? ""}`;
+    const max = availableQty(p, variant);
+    setCart((c) => {
+      const cur = c.find((l) => l.key === key);
+      const want = (cur?.qty ?? 0) + qty;
+      const q = max === null ? want : Math.min(want, max);
+      const v = variant ? (p.variants ?? []).find((x) => x.name === variant) : undefined;
+      const line: Line = { key, product_id: p.id, name: p.name, variant, price: priceFor(p, variant), qty: q, image: v?.image_url || mainImage(p) };
+      return cur ? c.map((l) => (l.key === key ? line : l)) : [...c, line];
+    });
+  }
+  function setQty(key: string, qty: number) {
+    setCart((c) =>
+      c.flatMap((l) => {
+        if (l.key !== key) return [l];
+        if (qty <= 0) return [];
+        const p = products.find((x) => x.id === l.product_id);
+        const max = p ? availableQty(p, l.variant) : null;
+        return [{ ...l, qty: max === null ? qty : Math.min(qty, max) }];
+      })
+    );
+  }
+
+  return (
+    <div className="sf">
+      <header className="sf-top">
+        <div className="sf-top-in">
+          <div className="sf-brand">
+            <b>{shop.name}</b>
+            {shop.city && <span className="muted"> · {shop.city}</span>}
+          </div>
+          <input
+            className="sf-search"
+            type="search"
+            placeholder={`Search ${shop.name}`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button className="sf-cartbtn" onClick={() => setCartOpen(true)} aria-label="Cart">
+            🛒 Cart{count > 0 && <span className="sf-badge">{count}</span>}
+          </button>
+        </div>
+      </header>
+
+      {shop.offers && (
+        <div className="sf-offer">
+          🎁 <span style={{ whiteSpace: "pre-wrap" }}>{shop.offers}</span>
+        </div>
+      )}
+
+      <div className="sf-body">
+        <aside className={`sf-filters ${filtersOpen ? "open" : ""}`}>
+          <div className="sf-filters-head">
+            <b>Filters</b>
+            {activeFilters > 0 && (
+              <button className="sf-link" onClick={clearFilters}>
+                Clear all
+              </button>
+            )}
+            <button className="sf-link sf-only-mobile" onClick={() => setFiltersOpen(false)}>
+              Done
+            </button>
+          </div>
+
+          {allCats.length > 0 && (
+            <section>
+              <h4>Category</h4>
+              {allCats.map((c) => (
+                <label key={c} className="sf-check">
+                  <input type="checkbox" checked={cats.includes(c)} onChange={() => toggle(cats, setCats, c)} /> {c}
+                </label>
+              ))}
+            </section>
+          )}
+
+          {allOpts.length > 0 && (
+            <section>
+              <h4>{shop.optionsLabel}</h4>
+              <div className="sf-chips">
+                {allOpts.map((o) => (
+                  <button key={o} className={`sf-chip ${opts.includes(o) ? "on" : ""}`} onClick={() => toggle(opts, setOpts, o)}>
+                    {o}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section>
+            <h4>Price (₹)</h4>
+            <div className="row" style={{ flexWrap: "nowrap" }}>
+              <input inputMode="numeric" placeholder="Min" value={minP} onChange={(e) => setMinP(e.target.value.replace(/\D/g, ""))} />
+              <span>to</span>
+              <input inputMode="numeric" placeholder="Max" value={maxP} onChange={(e) => setMaxP(e.target.value.replace(/\D/g, ""))} />
+            </div>
+          </section>
+
+          <section>
+            <label className="sf-check">
+              <input type="checkbox" checked={onlyInStock} onChange={(e) => setOnlyInStock(e.target.checked)} /> Only show items in stock
+            </label>
+          </section>
+        </aside>
+
+        <main className="sf-main">
+          <div className="sf-bar">
+            <button className="secondary sf-only-mobile" onClick={() => setFiltersOpen(true)}>
+              Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+            </button>
+            <span className="muted">
+              {shown.length} {shown.length === 1 ? "item" : "items"}
+            </span>
+            <span className="spacer" />
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: "auto" }} aria-label="Sort">
+              <option value="new">Newest first</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+              <option value="name">Name A to Z</option>
+            </select>
+          </div>
+
+          {shown.length === 0 ? (
+            <div className="sf-empty">
+              <p>No items match.</p>
+              {activeFilters + (query ? 1 : 0) > 0 && <button onClick={clearFilters}>Clear filters</button>}
+            </div>
+          ) : (
+            <div className="sf-grid">
+              {shown.map((p) => {
+                const img = mainImage(p);
+                const pr = prices(p);
+                const left = availableQty(p);
+                return (
+                  <button key={p.id} className="sf-card" onClick={() => setOpen(p)}>
+                    <div className="sf-img">
+                      {img ? <img src={img} alt={p.name} loading="lazy" /> : <span className="sf-noimg">{p.name.slice(0, 1)}</span>}
+                      {left === 0 && <span className="sf-tag sold">Sold out</span>}
+                      {left !== null && left > 0 && left <= 3 && <span className="sf-tag">Only {left} left</span>}
+                    </div>
+                    <div className="sf-info">
+                      <div className="sf-name">{p.name}</div>
+                      <div className="sf-price">
+                        {pr.min !== pr.max ? `From ${rupees(pr.min)}` : rupees(pr.min)}
+                        {p.unit && <span className="muted"> {p.unit}</span>}
+                      </div>
+                      {(p.variants ?? []).length > 0 && (
+                        <div className="muted sf-optline">{p.variants.map((v) => v.name).join(" · ")}</div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <footer className="sf-foot muted">
+            {shop.description && <p>{shop.description}</p>}
+            <p>
+              {shop.hours && <>Open: {shop.hours} · </>}
+              {shop.delivery_areas && <>Delivery: {shop.delivery_areas} · </>}
+              Delivery fee {rupees(shop.delivery_fee)}
+            </p>
+            <p className="row">
+              {shop.shop_phone && <a href={`tel:${shop.shop_phone.replace(/[^\d+]/g, "")}`}>📞 Call the shop</a>}
+              {shop.instagram && (
+                <a href={igUrl(shop.instagram)} target="_blank" rel="noreferrer">
+                  📸 Instagram
+                </a>
+              )}
+            </p>
+          </footer>
+        </main>
+      </div>
+
+      {open && <ProductView p={open} label={shop.optionsLabel} onClose={() => setOpen(null)} onAdd={(v, q) => { addToCart(open, v, q); setOpen(null); setCartOpen(true); }} />}
+      {cartOpen && <CartView shop={shop} cart={cart} setQty={setQty} onClose={() => setCartOpen(false)} />}
+    </div>
+  );
+}
+
+function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClose: () => void; onAdd: (variant: string | null, qty: number) => void }) {
+  const variants = p.variants ?? [];
+  const firstAvail = variants.find((v) => availableQty(p, v.name) !== 0)?.name ?? null;
+  const [variant, setVariant] = useState<string | null>(variants.length === 1 ? firstAvail : null);
+  const [qty, setQty] = useState(1);
+  const images = [...new Set([p.image_url, ...variants.map((v) => v.image_url ?? "")].filter(Boolean))];
+  const [img, setImg] = useState(mainImage(p));
+  const max = variants.length && !variant ? availableQty(p) : availableQty(p, variant);
+  const soldOut = max === 0;
+  const needsChoice = variants.length > 0 && !variant;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="sf-overlay" onClick={onClose}>
+      <div className="sf-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={p.name}>
+        <button className="sf-close" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+        <div className="sf-modal-grid">
+          <div>
+            <div className="sf-big">{img ? <img src={img} alt={p.name} /> : <span className="sf-noimg">{p.name.slice(0, 1)}</span>}</div>
+            {images.length > 1 && (
+              <div className="sf-thumbs">
+                {images.map((u) => (
+                  <button key={u} className={u === img ? "on" : ""} onClick={() => setImg(u)}>
+                    <img src={u} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            {p.category && <div className="muted">{p.category}</div>}
+            <h2 style={{ margin: "4px 0 8px" }}>{p.name}</h2>
+            <div className="sf-price big">
+              {rupees(priceFor(p, variant))}
+              {p.unit && <span className="muted"> {p.unit}</span>}
+            </div>
+            {p.description && <p style={{ whiteSpace: "pre-wrap" }}>{p.description}</p>}
+
+            {variants.length > 0 && (
+              <>
+                <h4 style={{ margin: "12px 0 6px" }}>{label}</h4>
+                <div className="sf-chips">
+                  {variants.map((v) => {
+                    const n = availableQty(p, v.name);
+                    return (
+                      <button
+                        key={v.name}
+                        className={`sf-chip ${variant === v.name ? "on" : ""}`}
+                        disabled={n === 0}
+                        onClick={() => {
+                          setVariant(v.name);
+                          setQty(1);
+                          if (v.image_url) setImg(v.image_url);
+                        }}
+                      >
+                        {v.name}
+                        {n === 0 ? " (sold out)" : n !== null && n <= 3 ? ` (${n} left)` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {!soldOut && (
+              <div className="row" style={{ marginTop: 16 }}>
+                <div className="sf-qty">
+                  <button onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Less">
+                    −
+                  </button>
+                  <span>{qty}</span>
+                  <button onClick={() => setQty((q) => (max === null ? q + 1 : Math.min(max, q + 1)))} aria-label="More">
+                    +
+                  </button>
+                </div>
+                <button disabled={needsChoice} onClick={() => onAdd(variant, qty)} style={{ flex: 1 }}>
+                  {needsChoice ? `Choose ${label.toLowerCase()} first` : "Add to cart"}
+                </button>
+              </div>
+            )}
+            {soldOut && <p className="error">Sold out right now.</p>}
+            {max !== null && max > 0 && max <= 5 && <p className="muted">Only {max} left in stock.</p>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Line[]; setQty: (key: string, qty: number) => void; onClose: () => void }) {
+  const [sending, startSend] = useTransition();
+  const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const message = [
+    "Hi! I'd like to order these from your shop page:",
+    "",
+    ...cart.map((l) => `${l.qty} x ${l.name}${l.variant ? ` (${l.variant})` : ""} - ${rupees(l.price * l.qty)}`),
+    "",
+    `Items total: ${rupees(subtotal)}`,
+  ].join("\n");
+  const waLink = shop.whatsapp ? `https://wa.me/${waNumber(shop.whatsapp)}?text=${encodeURIComponent(message)}` : "";
+
+  return (
+    <div className="sf-overlay" onClick={onClose}>
+      <div className="sf-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cart">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Your cart</h2>
+          <span className="spacer" />
+          <button className="sf-close static" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {cart.length === 0 ? (
+          <p className="muted">Your cart is empty.</p>
+        ) : (
+          <>
+            {cart.map((l) => (
+              <div key={l.key} className="sf-line">
+                <div className="sf-line-img">{l.image ? <img src={l.image} alt="" /> : null}</div>
+                <div style={{ flex: 1 }}>
+                  <div>
+                    <b>{l.name}</b>
+                    {l.variant && <span className="muted"> · {l.variant}</span>}
+                  </div>
+                  <div className="muted">{rupees(l.price)} each</div>
+                  <div className="sf-qty small">
+                    <button onClick={() => setQty(l.key, l.qty - 1)} aria-label="Less">
+                      −
+                    </button>
+                    <span>{l.qty}</span>
+                    <button onClick={() => setQty(l.key, l.qty + 1)} aria-label="More">
+                      +
+                    </button>
+                  </div>
+                </div>
+                <b>{rupees(l.price * l.qty)}</b>
+              </div>
+            ))}
+            <div className="sf-total">
+              <div className="row"><span>Items</span><span className="spacer" /><span>{rupees(subtotal)}</span></div>
+              <div className="row muted"><span>Delivery</span><span className="spacer" /><span>{rupees(shop.delivery_fee)}</span></div>
+              <div className="row"><b>Total</b><span className="spacer" /><b>{rupees(subtotal + shop.delivery_fee)}</b></div>
+            </div>
+            {waLink ? (
+              <a className="btn sf-wa" href={waLink}>
+                Order on WhatsApp
+              </a>
+            ) : (
+              <p className="muted">This shop hasn&apos;t added its WhatsApp number yet.</p>
+            )}
+            <p className="muted" style={{ marginTop: 8 }}>
+              This opens WhatsApp with your order typed in. Send it and the shop&apos;s assistant will take your address and payment.
+            </p>
+            {!shop.connected && (
+              <button
+                className="secondary"
+                disabled={sending}
+                style={{ width: "100%", marginTop: 8 }}
+                onClick={() => startSend(() => sendToTestChat(shop.id, message))}
+              >
+                {sending ? "Sending to Test the bot…" : "Shop owner? Send this order to Test the bot"}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

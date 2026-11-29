@@ -4,7 +4,7 @@ import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
-import { isMenuRequest, matchMenu, menuAnswer, menuOptions } from "./menu";
+import { isMenuRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
 import { availableQty, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
@@ -396,6 +396,7 @@ ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}`
 ${shop.shop_phone ? `- Shop phone (for calls): ${shop.shop_phone}` : ""}
 ${shop.instagram ? `- Instagram: ${shop.instagram}` : ""}
 ${shop.offers ? `- Current offers (you may tell customers about them, but cart totals do not apply discounts automatically; if asked, say the shop applies the offer when confirming): ${shop.offers}` : ""}
+- Shop page with photos, filters and a cart: ${shopPageUrl(shop)} . Share this link when the customer wants to browse everything, see the full catalogue or many photos. If they send an order from the shop page, check it with add_to_cart for each item and continue as normal.
 - A menu of buttons (see items in stock, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
 
 HOW TO SELL:

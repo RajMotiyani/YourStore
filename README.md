@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql` and `006_quick_menu.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql` and `007_storefront.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -193,3 +193,8 @@ Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup
 When a customer starts a chat (first message, or first after 12 quiet hours) or types **menu**, the bot adds tappable options:
 See items in stock, Offers, Call the shop, Instagram page. On WhatsApp they appear under a **Menu** button; in Test the bot they are buttons under the reply.
 Fill in the shop phone, Instagram and offers in **Settings > Customer menu**; a button only shows once its box is filled. The answers come straight from your settings and catalogue, so they're instant and don't use the AI.
+
+## Shop page (catalogue with photos and filters)
+
+Every shop gets a public page at `/shop/<shop id>` (open it from **Your shop page ↗** in the dashboard). Customers see product photos in a grid, search, filter by category, colour/size and price, sort, open a product to pick an option, and add to a cart. **Order on WhatsApp** opens WhatsApp with the cart typed in; the bot then takes the address and payment as usual.
+The bot links to this page from **See items in stock** and whenever a customer wants to browse. Set `NEXT_PUBLIC_APP_URL` to your real Vercel URL so the link works on customers' phones, and fill in **Settings > WhatsApp number customers message**.

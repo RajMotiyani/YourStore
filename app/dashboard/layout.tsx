@@ -13,6 +13,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Link className="link" href="/dashboard/chats">Chats</Link>
         <Link className="link" href="/dashboard/test-chat">Test the bot</Link>
         <Link className="link" href="/dashboard/settings">Settings</Link>
+        <a className="link" href={`/shop/${shop.id}`} target="_blank" rel="noreferrer">Your shop page ↗</a>
         <span className="spacer" />
         <form action={logout}><button className="secondary">Log out</button></form>
       </nav>

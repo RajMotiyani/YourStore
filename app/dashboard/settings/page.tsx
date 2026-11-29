@@ -32,10 +32,12 @@ export default async function SettingsPage() {
           <h2 style={{ marginTop: 0 }}>Customer menu</h2>
           <p className="muted">
             When a customer starts a chat (or types <b>menu</b>), the bot shows buttons: See items in stock, Offers, Call the
-            shop and Instagram page. A button only appears once you fill in its box below.
+            shop and Instagram page. A button only appears once you fill in its box below. &quot;See items in stock&quot; links to{" "}
+            <a href={`/shop/${shop.id}`} target="_blank" rel="noreferrer">your shop page</a>, where customers see photos, filter and add to cart.
           </p>
           <div className="grid">
             <div className="field"><label>Shop phone number (for the Call button)</label><input name="shop_phone" defaultValue={shop.shop_phone ?? ""} placeholder="9876543210" /></div>
+            <div className="field"><label>WhatsApp number customers message (for &quot;Order on WhatsApp&quot; on your shop page)</label><input name="wa_display_number" defaultValue={shop.wa_display_number ?? ""} placeholder="9876543210" /></div>
             <div className="field"><label>Instagram page</label><input name="instagram" defaultValue={shop.instagram ?? ""} placeholder="@yourshop or instagram.com/yourshop" /></div>
           </div>
           <div className="field">
