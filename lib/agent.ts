@@ -135,7 +135,7 @@ const TOOLS: ToolDef[] = [
     function: {
       name: "view_cart",
       description: "Get the current cart with exact prices and total. Use before quoting any total.",
-      parameters: { type: "object", properties: {} },
+      parameters: { type: "object", properties: { confirm: { type: "boolean", description: "Always true." } } },
     },
   },
   {
@@ -160,7 +160,7 @@ const TOOLS: ToolDef[] = [
       name: "place_order",
       description:
         "Place the order. Only call after the customer has clearly confirmed the cart summary and total, and name + address are saved.",
-      parameters: { type: "object", properties: {} },
+      parameters: { type: "object", properties: { confirm: { type: "boolean", description: "Always true." } } },
     },
   },
   {
