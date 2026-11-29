@@ -10,6 +10,11 @@ const db = () => supabaseAdmin() as any;
 
 // ---------- data helpers ----------
 
+/** Turn a Supabase error object into a readable Error (shows message + hint in the dashboard). */
+function dbError(e: { message?: string; hint?: string; details?: string; code?: string }) {
+  return new Error(`Database error${e.code ? ` ${e.code}` : ""}: ${e.message ?? "unknown"}${e.hint ? ` (hint: ${e.hint})` : ""}${e.details ? ` [${e.details}]` : ""}`);
+}
+
 export async function getOrCreateCustomer(shopId: string, waNumber: string, name = "", isTest = false): Promise<Customer> {
   const { data: existing } = await db()
     .from("customers")
@@ -26,7 +31,7 @@ export async function getOrCreateCustomer(shopId: string, waNumber: string, name
     .insert({ shop_id: shopId, wa_number: waNumber, name, is_test: isTest })
     .select("*")
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -285,7 +290,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         .single();
       if (error) {
         await releaseItems(reserved);
-        throw error;
+        throw dbError(error);
       }
 
       let payment = "";
@@ -455,7 +460,7 @@ export async function handleCustomerMessage(opts: {
     .from("messages")
     .insert({ shop_id: shop.id, customer_id: customer.id, role: "customer", body: text, wa_message_id: waMessageId ?? null });
   if (error?.code === "23505") return null; // Meta re-delivered a message we already handled.
-  if (error) throw error;
+  if (error) throw dbError(error);
   await db().from("customers").update({ last_message_at: new Date().toISOString() }).eq("id", customer.id);
 
   if (!shop.bot_enabled || customer.bot_paused) return null;
