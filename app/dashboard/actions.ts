@@ -2,8 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
-import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
-import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus } from "@/lib/types";
+import { getOrCreateCustomer, handleCustomerMessage, releaseItems } from "@/lib/agent";
+import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -46,8 +46,28 @@ export async function saveProduct(form: FormData) {
     category: str(form, "category"),
     price: Number(str(form, "price")) || 0,
     in_stock: form.get("in_stock") === "on",
+    stock_qty: str(form, "stock_qty") === "" ? null : Math.max(0, parseInt(str(form, "stock_qty"), 10) || 0),
   } as Record<string, unknown>;
   if (!row.name) throw new Error("Product name is required");
+
+  // Options: one per line, "Red, 2" (2 in stock) or just "Red" (unlimited).
+  let oldVariants: Variant[] = [];
+  if (id) {
+    const { data } = await supabase.from("products").select("variants").eq("id", id).single();
+    oldVariants = (data?.variants as Variant[]) ?? [];
+  }
+  const variants: Variant[] = [];
+  for (const line of str(form, "variants").split(/\r?\n/)) {
+    const m = line.trim().match(/^(.*?)(?:\s*[,|:]\s*(\d+))?$/);
+    const name = m?.[1]?.trim();
+    if (!name || variants.some((v) => v.name.toLowerCase() === name.toLowerCase())) continue;
+    const old = oldVariants.find((v) => v.name.toLowerCase() === name.toLowerCase());
+    let image_url = old?.image_url ?? "";
+    const vPhoto = form.get(`variant_photo__${name}`);
+    if (vPhoto instanceof File && vPhoto.size > 0) image_url = await uploadPhoto(supabase, user.id, vPhoto);
+    variants.push({ name, stock: m?.[2] !== undefined ? parseInt(m[2], 10) : null, image_url });
+  }
+  row.variants = variants;
 
   const photo = form.get("photo");
   if (photo instanceof File && photo.size > 0) {
@@ -125,6 +145,10 @@ export async function setOrderStatus(form: FormData) {
   const { supabase, shop } = await getOwnerShop();
   const status = str(form, "status") as OrderStatus;
   if (!ORDER_STATUSES.includes(status)) throw new Error("Bad status");
+  const { data: before } = await supabase.from("orders").select("status, items").eq("id", str(form, "id")).single();
+  if (!before) throw new Error("Order not found");
+  if (before.status === status) return;
+  if (before.status === "cancelled") throw new Error("A cancelled order can't be reopened. Ask the customer to order again.");
   const patch: Record<string, unknown> = { status };
   if (status === "paid") patch.paid_at = new Date().toISOString();
   const { data: order } = await supabase
@@ -133,6 +157,9 @@ export async function setOrderStatus(form: FormData) {
     .eq("id", str(form, "id"))
     .select("*, customers(wa_number, is_test)")
     .single();
+
+  // Cancelling puts the items back in stock.
+  if (order && status === "cancelled") await releaseItems(before.items ?? []);
 
   const template = CUSTOMER_UPDATE[status];
   if (order && template) {

@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database before product photos were added, also run `supabase/002_product_photos.sql` once.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql` and `supabase/003_stock_and_options.sql` once each.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -126,6 +126,12 @@ Going live needs Razorpay KYC and live keys (about 2% fee per payment).
 
 ---
 
+## Stock and options
+
+- **Stock quantity:** leave empty for unlimited (made-to-order items). When a customer confirms an order, stock goes down straight away, so two people can't buy the last piece. At 0 the item shows as sold out and the bot stops selling it.
+- **Options (colour, size):** one per line in the product form, e.g. `Red, 2` or `Free size` (no number = unlimited). Each option can have its own photo after you save the product once.
+- **Cancelling an order** in the dashboard puts its items back in stock. Unpaid orders keep holding stock until you cancel them.
+
 ## How the bot stays accurate
 
 - The AI only sees the shop's own catalogue and rules.
@@ -147,4 +153,5 @@ Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup
 | Bot replies "I'm having trouble" | AI key missing or rate-limited; check Vercel logs for `[ai] provider failed` |
 | Webhook returns 401 | `WHATSAPP_APP_SECRET` is wrong |
 | "Photo upload failed" | Run `supabase/002_product_photos.sql` in the Supabase SQL Editor |
+| Bot says "not enough stock" for everything | Run `supabase/003_stock_and_options.sql` |
 | Dashboard redirects to login forever | Supabase URL/keys wrong, or email not confirmed |

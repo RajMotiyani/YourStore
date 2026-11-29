@@ -3,7 +3,7 @@ import { supabaseAdmin } from "./supabase/admin";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, manualUpiText, razorpayEnabled } from "./payments";
 import { sendWhatsAppText } from "./whatsapp";
-import { rupees, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
+import { availableQty, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
 
@@ -61,6 +61,14 @@ function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop) {
   ].join("\n");
 }
 
+/** Put stock back for these order lines (cancelled order, failed checkout). */
+export async function releaseItems(items: CartItem[]) {
+  for (const i of items) {
+    const { error } = await db().rpc("release_stock", { p_product: i.product_id, p_variant: i.variant ?? "", p_qty: i.qty });
+    if (error) console.error("[stock] release failed", error);
+  }
+}
+
 export async function notifyOwner(shop: Shop, text: string) {
   if (!shop.owner_whatsapp) return;
   try {
@@ -83,6 +91,7 @@ const TOOLS: ToolDef[] = [
         type: "object",
         properties: {
           product_id: { type: "string", description: "The product id from the catalogue." },
+          variant: { type: "string", description: "The option name (colour/size) if the product has options." },
           qty: { type: "integer", minimum: 1 },
           note: { type: "string", description: "Customisation, e.g. size, flavour, message on cake." },
         },
@@ -95,16 +104,24 @@ const TOOLS: ToolDef[] = [
     function: {
       name: "send_product_photo",
       description:
-        "Send the photo of a product to the customer. Use when they ask to see it, or when showing 1-3 suggestions. Only works for products marked 'has photo'.",
-      parameters: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"] },
+        "Send the photo of a product (or of one option, e.g. a colour) to the customer. Use when they ask to see it, or when showing 1-3 suggestions. Only works for products marked 'has photo'.",
+      parameters: {
+        type: "object",
+        properties: { product_id: { type: "string" }, variant: { type: "string" } },
+        required: ["product_id"],
+      },
     },
   },
   {
     type: "function",
     function: {
       name: "remove_from_cart",
-      description: "Remove a product from the cart.",
-      parameters: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"] },
+      description: "Remove a product (optionally only one option of it) from the cart.",
+      parameters: {
+        type: "object",
+        properties: { product_id: { type: "string" }, variant: { type: "string" } },
+        required: ["product_id"],
+      },
     },
   },
   {
@@ -169,24 +186,50 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
     case "add_to_cart": {
       const p = products.find((x) => x.id === args.product_id);
       if (!p) return "Error: no product with that id. Use an id from the catalogue.";
-      if (!p.in_stock) return `Error: ${p.name} is out of stock.`;
+      const variants = p.variants ?? [];
+      let variant: string | undefined;
+      if (variants.length > 0) {
+        const v = variants.find((x) => x.name.toLowerCase() === String(args.variant ?? "").trim().toLowerCase());
+        if (!v) {
+          const opts = variants.map((x) => `${x.name}${availableQty(p, x.name) === 0 ? " (sold out)" : ""}`).join(", ");
+          return `Error: ask the customer which option they want. Options: ${opts}`;
+        }
+        variant = v.name;
+      }
       const qty = Math.max(1, Math.min(99, parseInt(args.qty, 10) || 1));
-      const items = cart.items.filter((i) => i.product_id !== p.id);
-      items.push({ product_id: p.id, name: p.name, price: Number(p.price), qty, note: args.note || undefined });
+      const avail = availableQty(p, variant);
+      if (avail === 0) return `Error: ${p.name}${variant ? ` (${variant})` : ""} is sold out. Suggest another option or product.`;
+      if (avail !== null && qty > avail) return `Error: only ${avail} left of ${p.name}${variant ? ` (${variant})` : ""}. Offer that many.`;
+      const same = (i: CartItem) => i.product_id === p.id && (i.variant ?? "") === (variant ?? "");
+      const items = cart.items.filter((i) => !same(i));
+      items.push({
+        product_id: p.id,
+        name: variant ? `${p.name} (${variant})` : p.name,
+        price: Number(p.price),
+        qty,
+        variant,
+        note: args.note || undefined,
+      });
       await saveCart(customer.id, { items });
       return "Added.\n" + cartSummary(items, cart.delivery, shop);
     }
     case "send_product_photo": {
       const p = products.find((x) => x.id === args.product_id);
       if (!p) return "Error: no product with that id.";
-      if (!p.image_url) return `No photo available for ${p.name}. Describe it in words instead.`;
+      const v = (p.variants ?? []).find((x) => args.variant && x.name.toLowerCase() === String(args.variant).toLowerCase());
+      const url = v?.image_url || p.image_url;
+      if (!url) return `No photo available for ${p.name}. Describe it in words instead.`;
       if (ctx.photos.length >= 3) return "Photo limit reached for this reply.";
-      if (!ctx.photos.some((x) => x.url === p.image_url))
-        ctx.photos.push({ url: p.image_url, caption: `${p.name} - ${rupees(p.price)}` });
-      return `Photo of ${p.name} will be sent right after your message. Don't paste any link.`;
+      const label = v ? `${p.name} (${v.name})` : p.name;
+      if (!ctx.photos.some((x) => x.url === url)) ctx.photos.push({ url, caption: `${label} - ${rupees(p.price)}` });
+      const note = v && !v.image_url ? ` This is the main photo; tell the customer the ${v.name} option looks the same in a different colour/size.` : "";
+      return `Photo of ${label} will be sent right after your message. Don't paste any link.${note}`;
     }
     case "remove_from_cart": {
-      const items = cart.items.filter((i) => i.product_id !== args.product_id);
+      const v = String(args.variant ?? "").toLowerCase();
+      const items = cart.items.filter(
+        (i) => !(i.product_id === args.product_id && (!v || (i.variant ?? "").toLowerCase() === v))
+      );
       await saveCart(customer.id, { items });
       return "Removed.\n" + cartSummary(items, cart.delivery, shop);
     }
@@ -206,8 +249,23 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       const items: CartItem[] = [];
       for (const i of cart.items) {
         const p = products.find((x) => x.id === i.product_id);
-        if (!p || !p.in_stock) return `Error: ${i.name} is no longer available. Remove it first.`;
+        if (!p || availableQty(p, i.variant) === 0) return `Error: ${i.name} is sold out now. Remove it first.`;
         items.push({ ...i, price: Number(p.price) });
+      }
+      // Take the stock now so nobody else can buy the same last pieces.
+      const reserved: CartItem[] = [];
+      for (const i of items) {
+        const { data: ok, error: rerr } = await db().rpc("reserve_stock", {
+          p_product: i.product_id,
+          p_variant: i.variant ?? "",
+          p_qty: i.qty,
+        });
+        if (rerr || !ok) {
+          await releaseItems(reserved);
+          if (rerr) console.error("[agent] reserve_stock failed (did you run 003_stock_and_options.sql?)", rerr);
+          return `Error: not enough stock left for ${i.name}. Tell the customer and offer a smaller quantity or another option.`;
+        }
+        reserved.push(i);
       }
       const subtotal = cartTotal(items);
       const fee = Number(shop.delivery_fee) || 0;
@@ -224,7 +282,10 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         })
         .select("*")
         .single();
-      if (error) throw error;
+      if (error) {
+        await releaseItems(reserved);
+        throw error;
+      }
 
       let payment = "";
       if (razorpayEnabled()) {
@@ -270,12 +331,17 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
 
 function systemPrompt(shop: Shop, products: Product[]) {
   const catalogue = products
-    .map(
-      (p) =>
-        `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${p.in_stock ? "in stock" : "OUT OF STOCK"}${p.image_url ? " | has photo" : ""}${
-          p.description ? ` | ${p.description}` : ""
-        }`
-    )
+    .map((p) => {
+      const avail = availableQty(p);
+      const stock = avail === 0 ? "SOLD OUT" : avail === null ? "available" : `${avail} left`;
+      const opts = (p.variants ?? []).length
+        ? ` | options: ${p.variants.map((v) => `${v.name}${stockLabel(availableQty(p, v.name)) ? ` (${stockLabel(availableQty(p, v.name))})` : ""}`).join(", ")}`
+        : "";
+      const photo = p.image_url || (p.variants ?? []).some((v) => v.image_url) ? " | has photo" : "";
+      return `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)} | ${stock}${opts}${photo}${
+        p.description ? ` | ${p.description}` : ""
+      }`;
+    })
     .join("\n");
   return `You are the friendly WhatsApp sales assistant for "${shop.name}"${shop.city ? ` in ${shop.city}` : ""}.
 ${shop.description ? `About the shop: ${shop.description}\n` : ""}
@@ -294,7 +360,7 @@ ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}`
 
 HOW TO SELL:
 1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
-2. When the customer wants something, call add_to_cart (ask for quantity/customisation if needed).
+2. When the customer wants something, call add_to_cart. If the product has options (colour/size), ask which one first. Never sell SOLD OUT items or more than "N left".
 3. Collect name, delivery address and preferred date, then call set_delivery_details.
 4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
 5. Only after they confirm, call place_order and pass on the payment info exactly as the tool returns it.

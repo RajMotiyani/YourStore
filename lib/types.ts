@@ -25,7 +25,32 @@ export type Product = {
   price: number;
   image_url: string;
   in_stock: boolean;
+  /** null = unlimited. Ignored when the product has variants. */
+  stock_qty: number | null;
+  variants: Variant[];
 };
+
+/** A colour/size option. stock null = unlimited. */
+export type Variant = { name: string; stock: number | null; image_url?: string };
+
+/** How many can be sold right now: null = unlimited, 0 = sold out. */
+export function availableQty(p: Product, variant?: string | null): number | null {
+  if (!p.in_stock) return 0;
+  const variants = p.variants ?? [];
+  if (variants.length > 0) {
+    if (!variant) {
+      // Product-level view: unlimited if any option is unlimited, else the sum.
+      if (variants.some((v) => v.stock === null || v.stock === undefined)) return null;
+      return variants.reduce((s, v) => s + Math.max(0, v.stock ?? 0), 0);
+    }
+    const v = variants.find((x) => x.name.toLowerCase() === variant.toLowerCase());
+    if (!v) return 0;
+    return v.stock === null || v.stock === undefined ? null : Math.max(0, v.stock);
+  }
+  return p.stock_qty === null || p.stock_qty === undefined ? null : Math.max(0, p.stock_qty);
+}
+
+export const stockLabel = (n: number | null) => (n === null ? "" : n === 0 ? "sold out" : `${n} left`);
 
 export type Customer = {
   id: string;
@@ -42,6 +67,7 @@ export type CartItem = {
   name: string;
   price: number;
   qty: number;
+  variant?: string;
   note?: string;
 };
 
