@@ -7,7 +7,7 @@ import { Storefront, type PublicShop } from "./storefront";
 import { demoShop } from "@/lib/demo";
 
 // The public shop page customers open from WhatsApp. No login needed.
-// Only public fields are read here: never select tokens or owner details.
+// Only public fields are passed to the browser (see "pub" below): never tokens or owner details.
 const PRODUCT_FIELDS = "id, shop_id, name, description, category, price, image_url, in_stock, stock_qty, variants, unit, created_at";
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
