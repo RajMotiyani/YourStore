@@ -3,7 +3,6 @@ import { revalidatePath } from "next/cache";
 import { getOwnerShop } from "@/lib/shop";
 import { sendWhatsAppText } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
-import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -38,7 +37,7 @@ export async function saveSettings(form: FormData) {
 // ---------- products ----------
 
 export async function saveProduct(form: FormData) {
-  const { supabase, shop } = await getOwnerShop();
+  const { supabase, shop, user } = await getOwnerShop();
   const id = str(form, "id");
   const row = {
     shop_id: shop.id,
@@ -52,7 +51,7 @@ export async function saveProduct(form: FormData) {
 
   const photo = form.get("photo");
   if (photo instanceof File && photo.size > 0) {
-    row.image_url = await uploadPhoto(shop.id, photo);
+    row.image_url = await uploadPhoto(supabase, user.id, photo);
   } else if (form.get("remove_photo") === "on") {
     row.image_url = "";
   }
@@ -63,13 +62,14 @@ export async function saveProduct(form: FormData) {
   revalidatePath("/dashboard/products");
 }
 
-async function uploadPhoto(shopId: string, file: File) {
+async function uploadPhoto(supabase: Awaited<ReturnType<typeof getOwnerShop>>["supabase"], userId: string, file: File) {
   if (!file.type.startsWith("image/")) throw new Error("Please choose an image file (JPG or PNG).");
   if (file.size > 5 * 1024 * 1024) throw new Error("Photo is too big. Please use one under 5 MB.");
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  const path = `${shopId}/${crypto.randomUUID()}.${ext}`;
-  // Uploaded with the server key; the bucket is public so WhatsApp can fetch the photo.
-  const storage = supabaseAdmin().storage.from("product-images");
+  // Uploaded as the logged-in owner into their own folder (see the storage policy
+  // in supabase/002_product_photos.sql). The bucket is public so WhatsApp can fetch it.
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
+  const storage = supabase.storage.from("product-images");
   const { error } = await storage.upload(path, file, { contentType: file.type, upsert: false });
   if (error) throw new Error(`Photo upload failed: ${error.message}. Did you run supabase/002_product_photos.sql?`);
   return storage.getPublicUrl(path).data.publicUrl;

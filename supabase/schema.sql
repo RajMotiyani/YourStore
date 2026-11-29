@@ -120,10 +120,14 @@ grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
 grant usage, select on all sequences in schema public to authenticated, service_role;
 
--- Product photos: a public storage bucket (uploads happen on the server)
+-- Product photos: a public storage bucket; each owner uploads into a folder named after their user id
 -- and a column so chat messages can carry a photo.
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
 
 alter table messages add column if not exists image_url text;
+
+drop policy if exists "owners upload product photos" on storage.objects;
+create policy "owners upload product photos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'product-images' and (storage.foldername(name))[1] = auth.uid()::text);
