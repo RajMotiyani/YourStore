@@ -16,7 +16,9 @@ export function TestChat({ messages, action }: { messages: Msg[]; action: (f: Fo
     { id: `typing-${cur.length}`, role: "bot", body: "typing…", created_at: new Date().toISOString(), typing: true },
   ]);
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [shown.length]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [shown.length]);
 
   return (
     <>
