@@ -67,6 +67,16 @@ function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop) {
   ].join("\n");
 }
 
+/** Models often write Markdown; WhatsApp uses *bold* and _italic_, no headings. */
+function toWhatsAppFormat(text: string) {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "*$1*")
+    .replace(/__(.+?)__/g, "_$1_")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Put stock back for these order lines (cancelled order, failed checkout). */
 export async function releaseItems(items: CartItem[]) {
   for (const i of items) {
@@ -396,7 +406,7 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
       .select("role, body")
       .eq("customer_id", customer.id)
       .order("created_at", { ascending: false })
-      .limit(20),
+      .limit(14),
   ]);
 
   const messages: ChatMessage[] = [{ role: "system", content: systemPrompt(shop, products ?? []) }];
@@ -439,6 +449,7 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
     if (!reply || (key && !reply.includes(key))) reply = `${reply}\n\n${payText}`.trim();
   }
   if (!reply && ctx.photos.length) reply = "Here you go 👇";
+  reply = toWhatsAppFormat(reply);
   return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
 }
 

@@ -96,58 +96,93 @@ function targets(): Target[] {
 const coolUntil = new Map<string, number>();
 const keyOf = (t: Target) => `${t.provider}/${t.model}`;
 
-function coolDown(t: Target, status: number) {
-  // Busy (429) or server trouble: rest 60 s. Retired/unknown model (404) or bad
-  // request for this model (400): skip for 30 min. Bad key (401/403): 10 min.
-  const ms = status === 404 || status === 400 ? 30 * 60_000 : status === 401 || status === 403 ? 10 * 60_000 : 60_000;
+/** Seconds the provider asked us to wait (Retry-After header or "try again in 2.4s"). */
+function retryAfterMs(res: Response | null, body: string): number | null {
+  const h = res?.headers.get("retry-after");
+  if (h && !isNaN(Number(h))) return Number(h) * 1000;
+  const m = body.match(/try again in ([\d.]+)\s*(ms|s)/i);
+  if (m) return Number(m[1]) * (m[2].toLowerCase() === "ms" ? 1 : 1000);
+  return null;
+}
+
+function coolDown(t: Target, status: number, waitMs: number | null = null) {
+  let ms: number;
+  if (status === 404 || status === 400) ms = 30 * 60_000; // retired model / unsupported request
+  else if (status === 401 || status === 403) ms = 10 * 60_000; // bad key
+  else ms = Math.min(waitMs ?? 20_000, 60_000); // busy: what the provider asked, max 1 min
   coolUntil.set(keyOf(t), Date.now() + ms);
 }
 
 const TIMEOUT_MS = 25_000;
+const MAX_WAIT_MS = 8_000; // if everything is busy, wait at most this long for the first one to free up
+
+type Attempt = { ok: true; content: string | null; tool_calls: ToolCall[]; model: string } | { ok: false; error: string };
+
+async function tryTarget(t: Target, messages: ChatMessage[], tools: ToolDef[]): Promise<Attempt> {
+  let res: Response | null = null;
+  try {
+    res = await fetch(`${t.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${t.apiKey}`, "Content-Type": "application/json", ...t.headers },
+      body: JSON.stringify({ model: t.model, messages, tools, tool_choice: "auto", temperature: 0.3 }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      coolDown(t, res.status, retryAfterMs(res, body));
+      return { ok: false, error: `${res.status}: ${body.slice(0, 200)}` };
+    }
+    const data = await res.json();
+    const msg = data?.choices?.[0]?.message;
+    if (!msg || (!msg.content && !msg.tool_calls?.length)) {
+      coolDown(t, 503);
+      return { ok: false, error: "empty response" };
+    }
+    return {
+      ok: true,
+      content: (msg.content as string | null) ?? null,
+      tool_calls: ((msg.tool_calls as ToolCall[] | undefined) ?? []).map((c, i) => ({
+        ...c,
+        id: c.id || `call_${Date.now()}_${i}`,
+        type: "function" as const,
+      })),
+      model: keyOf(t),
+    };
+  } catch (e) {
+    coolDown(t, 503); // timeout or network error
+    return { ok: false, error: (e as Error).name === "TimeoutError" ? "timed out" : (e as Error).message };
+  }
+}
 
 export async function chat(messages: ChatMessage[], tools: ToolDef[]) {
   const all = targets();
-  const now = Date.now();
-  // Try rested models first; if every model is cooling down, try them all anyway.
-  const ready = all.filter((t) => (coolUntil.get(keyOf(t)) ?? 0) <= now);
-  const order = ready.length ? ready : all;
-
   const errors: string[] = [];
-  for (const t of order) {
-    try {
-      const res = await fetch(`${t.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${t.apiKey}`, "Content-Type": "application/json", ...t.headers },
-        body: JSON.stringify({ model: t.model, messages, tools, tool_choice: "auto", temperature: 0.3 }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        coolDown(t, res.status);
-        throw new Error(`${res.status}: ${(await res.text()).slice(0, 300)}`);
+
+  // Up to 3 passes over the ready models, waiting briefly in between if all are busy.
+  for (let pass = 0, waits = 0; pass < 3 && waits < 3; ) {
+    const now = Date.now();
+    const ready = all.filter((t) => (coolUntil.get(keyOf(t)) ?? 0) <= now);
+
+    if (ready.length === 0) {
+      // Everyone is busy. If one frees up soon (e.g. Groq "try again in 2.4s"), wait for it.
+      const soonest = Math.min(...all.map((t) => coolUntil.get(keyOf(t)) ?? now));
+      const wait = soonest - now;
+      if (wait > MAX_WAIT_MS) break;
+      await new Promise((r) => setTimeout(r, Math.max(wait, 200)));
+      waits++;
+      continue;
+    }
+    pass++;
+
+    for (const t of ready) {
+      const r = await tryTarget(t, messages, tools);
+      if (r.ok) {
+        if (errors.length) console.warn(`[ai] answered by ${r.model} after: ${errors.join(" | ")}`);
+        return { content: r.content, tool_calls: r.tool_calls, model: r.model };
       }
-      const data = await res.json();
-      const msg = data?.choices?.[0]?.message;
-      if (!msg || (!msg.content && !msg.tool_calls?.length)) {
-        coolDown(t, 503);
-        throw new Error("empty response");
-      }
-      if (errors.length) console.warn(`[ai] answered by ${keyOf(t)} after: ${errors.join(" | ")}`);
-      return {
-        content: (msg.content as string | null) ?? null,
-        tool_calls: ((msg.tool_calls as ToolCall[] | undefined) ?? []).map((c, i) => ({
-          ...c,
-          id: c.id || `call_${Date.now()}_${i}`,
-          type: "function" as const,
-        })),
-        model: keyOf(t),
-      };
-    } catch (e) {
-      const err = e as Error;
-      if (err.name === "TimeoutError" || err.name === "AbortError") coolDown(t, 503);
-      else if (!/^\d{3}:/.test(err.message)) coolDown(t, 503); // network error
-      errors.push(`${keyOf(t)} ${err.message}`);
-      console.error(`[ai] ${keyOf(t)} failed: ${err.message}`);
+      errors.push(`${keyOf(t)} ${r.error}`);
+      console.error(`[ai] ${keyOf(t)} failed: ${r.error}`);
     }
   }
-  throw new Error(`All AI models failed. ${errors.join(" | ")}`);
+  throw new Error(`All AI models are busy or failed. ${errors.join(" | ")}`);
 }
