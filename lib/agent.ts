@@ -505,7 +505,7 @@ async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: str
  * Returns null when nothing should be sent (duplicate, bot paused, etc.).
  */
 /** A chat the owner took over goes back to the bot after this long with no reply from the shop. */
-const AUTO_RESUME_MS = 2 * 3600_000;
+const AUTO_RESUME_MS = 2 * 60_000;
 
 export async function handleCustomerMessage(opts: {
   shop: Shop;

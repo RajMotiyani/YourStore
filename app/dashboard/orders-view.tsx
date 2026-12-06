@@ -100,7 +100,7 @@ export function OrdersView({
       {paused.length > 0 && (
         <div className="card db-paused">
           <b>⏸ Bot paused in {paused.length} chat{paused.length > 1 ? "s" : ""}</b>
-          <div className="muted">You replied or took over, so the bot is staying quiet there. It resumes by itself 2 hours after the last reply from the shop, or tap Resume now.</div>
+          <div className="muted">You replied or took over, so the bot is staying quiet there. It resumes by itself 2 minutes after the last reply from the shop, or tap Resume now.</div>
           {paused.map((c) => (
             <div key={c.id} className="row db-paused-row">
               <Link href={`/dashboard/chats/${c.id}`}>{c.name || "+" + c.wa_number}</Link>

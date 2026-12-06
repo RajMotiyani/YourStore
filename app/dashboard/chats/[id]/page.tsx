@@ -47,7 +47,7 @@ export default async function ChatPage({
           <button className="secondary">{customer.bot_paused ? "Hand back to bot" : "Take over this chat"}</button>
         </form>
       </div>
-      {customer.bot_paused && <div className="notice">The bot is paused in this chat while you reply. It resumes by itself 2 hours after your last message, or tap Hand back to bot.</div>}
+      {customer.bot_paused && <div className="notice">The bot is paused in this chat while you reply. It resumes by itself 2 minutes after your last message, or tap Hand back to bot.</div>}
       <Messages messages={messages ?? []} />
       <form action={ownerReply} className="db-reply">
         <input type="hidden" name="customer_id" value={id} />
