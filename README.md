@@ -245,4 +245,4 @@ The dashboard works like an app on a phone: tabs at the bottom (Orders, Catalogu
 
 ## Welcome message
 
-**Settings → Welcome message**: write what customers get when they say Hi, Hello or Namaste. Tap one of the ready-made examples (they use your shop name, city and type of shop), then change it as you like. `{name}` becomes the customer's first name and `*stars*` make text bold. The menu buttons are added below it. Leave it empty and the bot writes its own greeting. Needs `supabase/010_welcome.sql` run once.
+**Settings → Welcome message**: write what customers get when they say Hi, Hello or Namaste. Tap one of the ready-made examples (they use your shop name, city and type of shop), then change it as you like. `{name}` becomes the customer's first name and `*stars*` make text bold. The menu buttons are added below it. If it is empty, the first example is used. Needs `supabase/010_welcome.sql` run once.

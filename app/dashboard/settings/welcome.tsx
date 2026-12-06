@@ -8,7 +8,7 @@ export function WelcomeEditor({ initial, examples }: { initial: string; examples
   return (
     <>
       <div className="field">
-        <label>Your welcome message (leave empty to let the bot write its own greeting)</label>
+        <label>Your welcome message (if empty, the first example below is used)</label>
         <textarea name="welcome_message" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="Tap an example below, then change it as you like." />
         <div className="muted">
           Write <b>{"{name}"}</b> where the customer&apos;s first name should go. *Stars* make text bold on WhatsApp.
