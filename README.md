@@ -176,6 +176,12 @@ To add a new kind of business, add an entry in `lib/businessTypes.ts`.
 
 Offers broadcast to past buyers (needs Meta-approved templates), Embedded Signup (one-click WhatsApp connect), list menus in chat, voice notes, khata, delivery booking.
 
+## Keeping the app awake (health check)
+
+`/api/health` checks that the database answers, at least one AI key is set and the WhatsApp token still works. It shows only yes/no answers and a list of `problems`, never keys or shop data. Open it in a browser any time.
+
+`.github/workflows/health.yml` calls it at 7 AM and 7 PM IST every day. That keeps the free Supabase project from pausing, and if anything is wrong the run fails and GitHub emails you. To check right now: GitHub > **Actions** > **App health check** > **Run workflow**. If your app is not at `your-store-eta.vercel.app`, add a repository variable `APP_URL` (Settings > Secrets and variables > Actions > Variables).
+
 ## Troubleshooting
 
 | Problem | Check |
