@@ -117,6 +117,11 @@ const PICK: Record<string, { keep: RegExp; skip: RegExp; rank: (id: string) => n
     skip: /whisper|guard|allam|tts|playai|orpheus|compound|distil|prompt|embed|vision|saba/,
     rank: (id) => (/gpt-oss-120b/.test(id) ? 0 : /qwen|llama-3\.3|llama-4|kimi/.test(id) ? 10 : /gpt-oss-20b/.test(id) ? 20 : 30),
   },
+  cerebras: {
+    keep: /./,
+    skip: /embed|vision|whisper|guard/,
+    rank: (id) => (/gpt-oss-120b/.test(id) ? 0 : /qwen|glm|llama-3\.3|llama-4/.test(id) ? 10 : 20),
+  },
 };
 
 async function discoverModels(p: ProviderDef, apiKey: string): Promise<string[]> {
