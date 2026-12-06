@@ -48,8 +48,9 @@ export async function saveSettings(form: FormData) {
     shop_phone: str(form, "shop_phone"),
     instagram: str(form, "instagram"),
     offers: str(form, "offers"),
-    wa_display_number: digits(str(form, "wa_display_number")),
   };
+  // When connected, the bot's number comes from Meta only (below), never from the form.
+  if (!update.wa_phone_number_id) update.wa_display_number = digits(str(form, "wa_display_number"));
   // Only replace the token when a new one is typed (we never show the saved one).
   const qr = form.get("upi_qr");
   if (qr instanceof File && qr.size > 0) update.upi_qr_url = await uploadPhoto(supabase, user.id, qr);

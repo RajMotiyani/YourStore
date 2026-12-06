@@ -44,11 +44,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 async function orderNumber(s: any): Promise<string> {
   const saved = String(s.wa_display_number ?? "").replace(/\D/g, "");
   if (s.demo || !s.wa_phone_number_id) return saved || String(s.shop_phone ?? "").replace(/\D/g, "");
-  if (saved) return saved;
-  // Connected but the number isn't saved yet: read it from Meta once and remember it.
+  // Connected: always ask Meta which number the bot is on, so an old number typed
+  // in Settings (like the owner's personal one) can never be used by mistake.
   const bot = await fetchBotNumber(s.wa_phone_number_id, s.wa_access_token);
-  if (bot) await (supabaseAdmin() as any).from("shops").update({ wa_display_number: bot }).eq("id", s.id);
-  return bot;
+  if (bot && bot !== saved) await (supabaseAdmin() as any).from("shops").update({ wa_display_number: bot }).eq("id", s.id);
+  return bot || saved;
 }
 
 export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> }) {
