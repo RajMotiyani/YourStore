@@ -4,7 +4,8 @@ type ShopInfo = Pick<Shop, "name" | "business_type" | "city" | "hours" | "delive
 
 /** Ready-made welcome messages with the shop's own name and trade. {name} becomes the customer's first name. */
 export function welcomeExamples(shop: ShopInfo): { title: string; text: string }[] {
-  const n = shop.name?.trim() || "our shop";
+  // {shop} is filled in with the shop's name when the message is sent, so a later name change shows up too.
+  const n = "{shop}";
   const city = shop.city?.trim();
   const inCity = city ? ` in ${city}` : "";
   const hours = shop.hours?.trim() ? `\n🕙 Open: ${shop.hours.trim()}` : "";
@@ -47,10 +48,22 @@ export function welcomeExamples(shop: ShopInfo): { title: string; text: string }
   return list;
 }
 
+/** The shop's real name, or "" while it is still the default. */
+export function realShopName(name: string | null | undefined) {
+  const n = (name ?? "").trim();
+  return n && n !== "My Shop" ? n : "";
+}
+
+/** Put the shop's name into a welcome text: {shop}, and old texts saved with the default "My Shop". */
+export function fillShop(text: string, shopName: string | null | undefined) {
+  const n = realShopName(shopName) || "our shop";
+  return text.replace(/\{shop\}/gi, n).replace(/\bMy Shop\b/g, n);
+}
+
 /** The welcome text for one customer. */
-export function renderWelcome(text: string, customerName: string | null | undefined) {
+export function renderWelcome(text: string, customerName: string | null | undefined, shopName?: string | null) {
   const first = (customerName ?? "").trim().split(/\s+/)[0] ?? "";
-  return text
+  return fillShop(text, shopName)
     .replace(/\{name\}/gi, first)
     .replace(/ +([!,.?])/g, "$1") // "Hi !" -> "Hi!" when there is no name
     .replace(/ {2,}/g, " ")

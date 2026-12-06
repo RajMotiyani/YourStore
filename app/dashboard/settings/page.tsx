@@ -74,7 +74,7 @@ export default async function SettingsPage() {
           <p className="muted" style={{ marginTop: 0 }}>
             Sent when a customer says Hi, Hello or Namaste, with the menu buttons below it.
           </p>
-          <WelcomeEditor initial={shop.welcome_message ?? ""} examples={welcomeExamples(shop)} />
+          <WelcomeEditor initial={shop.welcome_message ?? ""} examplesByType={Object.fromEntries(["clothing", "bakery", "grocery", "restaurant", "laundry", "other", ""].map((t) => [t, welcomeExamples({ ...shop, business_type: t })]))} />
         </div>
 
         <div className="card">
