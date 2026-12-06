@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
-import { sendWhatsAppText, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
+import { fetchBotNumber, sendWhatsAppText, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
 
 /** Show a yellow note on the Orders page (a thrown error would show a blank error page in production). */
 function warnOwner(msg: string): never {
@@ -56,6 +56,9 @@ export async function saveSettings(form: FormData) {
 
   const token = str(form, "wa_access_token");
   if (token) update.wa_access_token = token;
+  // "Order on WhatsApp" must reach the bot, so use the bot's own number from Meta when connected.
+  const botNumber = await fetchBotNumber(update.wa_phone_number_id as string | null, token || shop.wa_access_token);
+  if (botNumber) update.wa_display_number = botNumber;
   const { error } = await supabase.from("shops").update(update).eq("id", shop.id);
   if (error) throw new Error(error.message);
 

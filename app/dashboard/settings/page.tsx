@@ -82,7 +82,15 @@ export default async function SettingsPage() {
           </p>
           <div className="grid">
             <div className="field"><label>Shop phone number (for the Call button)</label><input name="shop_phone" defaultValue={shop.shop_phone ?? ""} placeholder="9876543210" /></div>
-            <div className="field"><label>WhatsApp number customers message (for &quot;Order on WhatsApp&quot; on your shop page)</label><input name="wa_display_number" defaultValue={shop.wa_display_number ?? ""} placeholder="9876543210" /></div>
+            <div className="field">
+              <label>Bot&apos;s WhatsApp number (where &quot;Order on WhatsApp&quot; on your shop page goes)</label>
+              <input name="wa_display_number" defaultValue={shop.wa_display_number ?? ""} placeholder="Filled in automatically" readOnly={!!shop.wa_phone_number_id} />
+              <div className="muted">
+                {shop.wa_phone_number_id
+                  ? "Filled in automatically from Meta when you save, so shop page orders reach your bot."
+                  : "Connect WhatsApp below and this fills in by itself."}
+              </div>
+            </div>
             <div className="field"><label>Instagram page</label><input name="instagram" defaultValue={shop.instagram ?? ""} placeholder="@yourshop or instagram.com/yourshop" /></div>
           </div>
           <div className="field">

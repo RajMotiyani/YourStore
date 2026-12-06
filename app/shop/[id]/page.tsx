@@ -6,6 +6,7 @@ import { availableQty, type Product } from "@/lib/types";
 import { Storefront, type PublicShop } from "./storefront";
 import { demoShop } from "@/lib/demo";
 import { brandColor } from "@/lib/theme";
+import { fetchBotNumber } from "@/lib/whatsapp";
 
 // The public shop page customers open from WhatsApp. No login needed.
 // Only public fields are passed to the browser (see "pub" below): never tokens or owner details.
@@ -39,6 +40,17 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: data.shop.name, description, openGraph: { title: `${data.shop.name} 🛍️ Shop now`, description, ...(photo ? { images: [photo] } : {}) } };
 }
 
+/** Where "Order on WhatsApp" goes: the bot's number when WhatsApp is connected, else the shop's own. */
+async function orderNumber(s: any): Promise<string> {
+  const saved = String(s.wa_display_number ?? "").replace(/\D/g, "");
+  if (s.demo || !s.wa_phone_number_id) return saved || String(s.shop_phone ?? "").replace(/\D/g, "");
+  if (saved) return saved;
+  // Connected but the number isn't saved yet: read it from Meta once and remember it.
+  const bot = await fetchBotNumber(s.wa_phone_number_id, s.wa_access_token);
+  if (bot) await (supabaseAdmin() as any).from("shops").update({ wa_display_number: bot }).eq("id", s.id);
+  return bot;
+}
+
 export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
@@ -55,7 +67,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     shop_phone: s.shop_phone ?? "",
     instagram: s.instagram ?? "",
     offers: s.offers ?? "",
-    whatsapp: (s.wa_display_number || s.shop_phone || "").replace(/\D/g, ""),
+    whatsapp: await orderNumber(s),
     connected: Boolean(s.wa_phone_number_id),
     optionsLabel: businessType(s.business_type).optionsLabel || "Options",
     demo: Boolean(s.demo),

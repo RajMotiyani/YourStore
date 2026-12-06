@@ -224,3 +224,20 @@ export async function sendWhatsAppCta(
   if (!res.ok) throw new Error(`WhatsApp button send failed (${res.status}): ${await res.text()}`);
   return res.json();
 }
+
+/** The bot's own WhatsApp number (digits), read from Meta. "" if it can't be read. */
+export async function fetchBotNumber(phoneNumberId: string | null | undefined, token: string | null | undefined): Promise<string> {
+  token = token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!phoneNumberId || !token) return "";
+  try {
+    const res = await fetch(`${GRAPH()}/${phoneNumberId}?fields=display_phone_number`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return "";
+    const j = (await res.json()) as { display_phone_number?: string };
+    return (j.display_phone_number ?? "").replace(/\D/g, "");
+  } catch {
+    return "";
+  }
+}
