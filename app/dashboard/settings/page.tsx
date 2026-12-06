@@ -4,7 +4,7 @@ import { BUSINESS_TYPE_LIST } from "@/lib/businessTypes";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://YOUR-APP.vercel.app";
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://YOUR-APP.vercel.app").trim().replace(/\/+$/, "");
   return (
     <>
       <h1>Settings</h1>
