@@ -735,7 +735,7 @@ export async function handleCustomerMessage(opts: {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
       const after = await getCart(shop.id, customer.id);
-      if (readyToConfirm(after.items, after.delivery) && /confirm/i.test(reply)) {
+      if (readyToConfirm(after.items, after.delivery) && /confirm|place (your|the) order|shall i place|proceed/i.test(reply)) {
         // Summary shown and everything collected: one tap to confirm (placed in code, no AI).
         options = [CONFIRM_BUTTON];
       } else if (after.items.length && !after.delivery.method && !after.delivery.address && /pick ?up|delivery/i.test(reply)) {
