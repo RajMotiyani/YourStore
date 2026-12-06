@@ -33,7 +33,7 @@ export async function saveCart(shopId: string, lines: CartLine[]) {
   const code = `${prefix(shop.name)}-${crypto.randomInt(10000, 100000)}`;
   const { error } = await db.from("carts").insert({ shop_id: shopId, code, items, total });
   if (error) {
-    console.warn("[cart] not saved (run supabase/011_carts.sql?):", error.message);
+    console.warn("[cart] not saved (run supabase/011_cart_links.sql?):", error.message);
     return null;
   }
   return { code, count: items.reduce((s, i) => s + i.qty, 0), total };
