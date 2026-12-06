@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
+import { GettingStarted } from "./getting-started";
+import type { SetupStep } from "@/lib/onboarding";
 import { ORDER_STATUSES, STATUS_LABEL, availableQty, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
 
 export type OrderRow = Order & { customers: { id: string; name: string; wa_number: string; is_test: boolean } };
@@ -33,6 +35,7 @@ export function OrdersView({
   orders,
   products,
   paused = [],
+  steps = [],
   filter = "",
   q = "",
   saved,
@@ -42,6 +45,7 @@ export function OrdersView({
   orders: OrderRow[];
   products: Product[];
   paused?: { id: string; name: string; wa_number: string }[];
+  steps?: SetupStep[];
   filter?: string;
   q?: string;
   saved?: string;
@@ -91,6 +95,8 @@ export function OrdersView({
         <h1>{greeting()} 👋</h1>
       </div>
 
+      {steps.length > 0 && <GettingStarted shopId={shop.id} steps={steps} />}
+
       <div className="db-stats">
         <div className="db-stat main"><span>Sales today</span><b>{inr(salesToday)}</b></div>
         <div className="db-stat"><span>Last 7 days</span><b>{inr(salesWeek)}</b></div>
@@ -137,7 +143,7 @@ export function OrdersView({
         </div>
       )}
 
-      {!shop.welcome_message?.trim() && (
+      {!shop.welcome_message?.trim() && steps.length === 0 && (
         <Link href="/dashboard/settings#welcome" className="card db-nudge">
           <b>👋 Write your welcome message</b>
           <span className="muted">Choose from ready-made examples with your shop name. Customers see it when they say Hi.</span>

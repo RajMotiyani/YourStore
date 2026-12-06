@@ -20,11 +20,11 @@ export function Icon({ d, size = 22 }: { d: string; size?: number }) {
 }
 
 const LINKS = [
-  { href: "/dashboard", label: "Orders", icon: I.orders },
-  { href: "/dashboard/products", label: "Catalogue", icon: I.catalogue },
-  { href: "/dashboard/chats", label: "Chats", icon: I.chats },
-  { href: "/dashboard/test-chat", label: "Test bot", icon: I.test },
-  { href: "/dashboard/settings", label: "Settings", icon: I.settings },
+  { href: "/dashboard", label: "Orders", icon: I.orders, tour: "orders" },
+  { href: "/dashboard/products", label: "Catalogue", icon: I.catalogue, tour: "catalogue" },
+  { href: "/dashboard/chats", label: "Chats", icon: I.chats, tour: "chats" },
+  { href: "/dashboard/test-chat", label: "Test bot", icon: I.test, tour: "test" },
+  { href: "/dashboard/settings", label: "Settings", icon: I.settings, tour: "settings" },
 ];
 
 function useActive() {
@@ -42,11 +42,11 @@ export function SideNav({ shopName, shopUrl, logout }: { shopName: string; shopU
         <b>{shopName}</b>
       </div>
       {LINKS.map((l) => (
-        <Link key={l.href} href={l.href} className={`db-side-link${active(l.href) ? " on" : ""}`}>
+        <Link key={l.href} href={l.href} data-tour={l.tour} className={`db-side-link${active(l.href) ? " on" : ""}`}>
           <Icon d={l.icon} size={20} /> {l.label}
         </Link>
       ))}
-      <a className="db-side-link" href={shopUrl} target="_blank" rel="noreferrer">
+      <a className="db-side-link" href={shopUrl} target="_blank" rel="noreferrer" data-tour="shop">
         <Icon d={I.shop} size={20} /> Shop page ↗
       </a>
       <span className="spacer" />
@@ -65,13 +65,13 @@ export function MobileNav({ shopName, shopUrl }: { shopName: string; shopUrl: st
       <header className="db-top">
         <span className="db-avatar">{shopName.slice(0, 1).toUpperCase()}</span>
         <b className="db-top-name">{shopName}</b>
-        <a className="db-top-btn" href={shopUrl} target="_blank" rel="noreferrer">
+        <a className="db-top-btn" href={shopUrl} target="_blank" rel="noreferrer" data-tour="shop">
           <Icon d={I.shop} size={18} /> Shop page
         </a>
       </header>
       <nav className="db-tabs">
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className={active(l.href) ? "on" : undefined}>
+          <Link key={l.href} href={l.href} data-tour={l.tour} className={active(l.href) ? "on" : undefined}>
             <Icon d={l.icon} />
             <span>{l.label}</span>
           </Link>

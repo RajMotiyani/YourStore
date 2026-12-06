@@ -326,3 +326,29 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
 .db-sold-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .db-sold-row > span { flex: 1; min-width: 0; }
 .db-sold-row button { padding: 8px 12px; font-size: 14px; border-radius: 8px; min-width: 48px; }
+
+/* Get started checklist */
+.db-setup { border: 2px solid var(--brand); background: linear-gradient(180deg, var(--brand-tint), var(--card) 70%); }
+.db-setup-x { padding: 4px 10px; font-size: 16px; }
+.db-setup-bar { height: 8px; border-radius: 99px; background: var(--line); margin: 12px 0 6px; overflow: hidden; }
+.db-setup-bar span { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width .4s; }
+.db-setup-list { list-style: none; padding: 0; margin: 8px 0 12px; }
+.db-setup-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.db-setup-list li:first-child { border-top: 0; }
+.db-setup-list li > a:not(.btn) { flex: 1; min-width: 0; text-decoration: none; color: var(--ink) !important; display: flex; flex-direction: column; }
+.db-setup-list li.done > a b { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.db-setup-hint { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.db-setup-tick { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: #fff; }
+.db-setup-list li.done .db-setup-tick { background: var(--brand); border-color: var(--brand); }
+.db-setup-list li.next .db-setup-tick { border-color: var(--brand); }
+.db a.btn.db-setup-go { padding: 6px 14px; font-size: 14px; flex: none; }
+
+/* Guided tour */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); }
+.tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55), 0 0 0 3px #fff; transition: all .25s; pointer-events: none; }
+.tour-card { position: fixed; width: min(340px, calc(100vw - 24px)); background: var(--card, #fff); color: var(--ink, #111); border-radius: 14px; padding: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, .3); }
+.tour-card h3 { margin: 2px 0 6px; font-size: 18px; }
+.tour-card p { margin: 0 0 14px; line-height: 1.45; font-size: 15px; }
+.tour-count { font-size: 12px; color: var(--muted, #666); font-weight: 600; }
+.tour-card button { padding: 8px 14px; }

@@ -1,5 +1,6 @@
 import { brandStyle, themeMode } from "@/lib/theme";
 import { MobileNav, SideNav } from "./nav";
+import { Tour } from "./tour";
 
 export function DashboardShell({
   shop,
@@ -16,6 +17,7 @@ export function DashboardShell({
       <SideNav shopName={shop.name} shopUrl={shopUrl} logout={logout} />
       <MobileNav shopName={shop.name} shopUrl={shopUrl} />
       <main className="db-main">{children}</main>
+      <Tour shopId={shop.id} shopName={shop.name} />
     </div>
   );
 }
