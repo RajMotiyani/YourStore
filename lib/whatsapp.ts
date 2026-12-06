@@ -82,14 +82,20 @@ export async function sendWhatsAppImage(
   return res.json();
 }
 
-/** Check the X-Hub-Signature-256 header so only Meta can call our webhook. */
+/**
+ * Check the X-Hub-Signature-256 header so only Meta can call our webhook.
+ * WHATSAPP_APP_SECRET may hold several app secrets, comma-separated (one per Meta app,
+ * e.g. a separate test app for each friend's shop).
+ */
 export function verifyMetaSignature(rawBody: string, header: string | null): boolean {
-  const secret = process.env.WHATSAPP_APP_SECRET;
-  if (!secret) return true; // Not configured yet (local testing). Set it before going live.
+  const secrets = (process.env.WHATSAPP_APP_SECRET ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!secrets.length) return true; // Not configured yet (local testing). Set it before going live.
   if (!header?.startsWith("sha256=")) return false;
-  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-  const given = header.slice("sha256=".length);
-  return given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  const given = Buffer.from(header.slice("sha256=".length));
+  return secrets.some((secret) => {
+    const expected = Buffer.from(crypto.createHmac("sha256", secret).update(rawBody).digest("hex"));
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+  });
 }
 
 export type IncomingMessage = {

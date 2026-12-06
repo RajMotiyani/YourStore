@@ -27,7 +27,7 @@ async function graph(path: string, token: string, init?: RequestInit) {
 /** Swap the one-time code from the Facebook popup for a long-lived business token. */
 async function exchangeCode(code: string): Promise<string> {
   const { appId } = signupConfig();
-  const secret = process.env.WHATSAPP_APP_SECRET;
+  const secret = (process.env.WHATSAPP_APP_SECRET ?? "").split(",")[0].trim();
   if (!appId || !secret) throw new MetaError("The app is missing NEXT_PUBLIC_META_APP_ID or WHATSAPP_APP_SECRET in Vercel.");
   const url = new URL(`${GRAPH()}/oauth/access_token`);
   url.searchParams.set("client_id", appId);
