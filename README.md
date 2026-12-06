@@ -246,3 +246,30 @@ The dashboard works like an app on a phone: tabs at the bottom (Orders, Catalogu
 ## Welcome message
 
 **Settings → Welcome message**: write what customers get when they say Hi, Hello or Namaste. Tap one of the ready-made examples (they use your shop name, city and type of shop), then change it as you like. `{name}` becomes the customer's first name and `*stars*` make text bold. The menu buttons are added below it. If it is empty, the first example is used. Needs `supabase/010_welcome.sql` run once.
+
+## Use your existing WhatsApp number (no new SIM)
+
+Shop owners keep their current number and keep using the **WhatsApp Business** app on their phone.
+The bot answers customers on that same number, day and night. This is Meta's "WhatsApp Business app
+coexistence". The owner sets it up with one button: **Settings → 💬 WhatsApp connection → Connect my WhatsApp number**.
+
+How it behaves:
+
+- A customer sends "Hi" to the shop's normal number. The bot greets them, shows the menu and the catalogue, takes the order and details, and sends the UPI QR or payment link.
+- The owner sees every chat in their WhatsApp Business app as usual, and in the dashboard.
+- If the owner replies from their phone, the bot steps back for that customer. After 2 quiet minutes it takes over again.
+- Order alerts go to the dashboard. To also get them on WhatsApp, put a *different* number in "Number for order alerts".
+
+Owner's phone needs: the WhatsApp Business app (not normal WhatsApp), updated to the latest version, on an Indian number that has been used in the app for a while.
+
+### One-time setup for the app owner (you), in Meta
+
+1. **Business verification**: business.facebook.com → Settings → Business info → Start verification (needs shop/GST documents). Takes a few days.
+2. **App type and permissions**: developers.facebook.com → your app → App review → request *whatsapp_business_management* and *whatsapp_business_messaging* (advanced access), and become a **Tech Provider** (WhatsApp → Overview shows the steps).
+3. **Facebook Login for Business**: add the product to your app, then Configurations → Create configuration → choose *WhatsApp Embedded Signup*, permissions *whatsapp_business_management* and *whatsapp_business_messaging*. Copy the **Configuration ID**.
+4. In Facebook Login for Business → Settings, add your site (`your-store-eta.vercel.app`) to **Allowed domains for the JavaScript SDK** and turn on *Login with the JavaScript SDK*.
+5. **Webhook fields**: WhatsApp → Configuration → Webhook fields → subscribe to `messages` and `smb_message_echoes` (the second one tells the bot when the owner replied from the phone).
+6. **Vercel env vars** (type Config, not secret): `NEXT_PUBLIC_META_APP_ID` = your App ID (App settings → Basic), `NEXT_PUBLIC_META_SIGNUP_CONFIG_ID` = the Configuration ID. `WHATSAPP_APP_SECRET` must already be set. Redeploy.
+
+Meta may not let the business that owns the app connect *its own* number through this button. If that happens with your own shop, test with a friend's shop number first.
+Coexistence limits (from Meta): no WhatsApp groups or broadcast lists through the bot, and the WhatsApp Business app catalogue isn't used (the bot uses your shop page instead).

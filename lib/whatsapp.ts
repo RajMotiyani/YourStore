@@ -129,6 +129,28 @@ export function parseIncoming(payload: any): IncomingMessage[] {
   return out;
 }
 
+/** A message the owner typed in the WhatsApp Business app on the shop's number (coexistence). */
+export type OwnerEcho = { phoneNumberId: string; to: string; waMessageId: string; text: string };
+
+/** Pull the owner's own replies (sent from their phone) out of an "smb_message_echoes" webhook. */
+export function parseEchoes(payload: any): OwnerEcho[] {
+  const out: OwnerEcho[] = [];
+  for (const entry of payload?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      if (change?.field !== "smb_message_echoes") continue;
+      const value = change.value;
+      const phoneNumberId = value?.metadata?.phone_number_id;
+      for (const m of value?.message_echoes ?? []) {
+        if (!m?.to) continue;
+        const text =
+          m.type === "text" ? m.text?.body ?? "" : m.type === "image" ? `📷 Photo${m.image?.caption ? `: ${m.image.caption}` : ""}` : `(${m.type ?? "message"})`;
+        out.push({ phoneNumberId, to: String(m.to), waMessageId: m.id, text });
+      }
+    }
+  }
+  return out;
+}
+
 /** Name of the Meta-approved template used for order updates outside the 24-hour window. See README. */
 export const ORDER_UPDATE_TEMPLATE = process.env.WHATSAPP_ORDER_TEMPLATE || "order_update";
 export const ORDER_UPDATE_TEMPLATE_LANG = process.env.WHATSAPP_ORDER_TEMPLATE_LANG || "en";

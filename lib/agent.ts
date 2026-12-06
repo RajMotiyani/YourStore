@@ -110,7 +110,9 @@ export async function takeStock(items: CartItem[]): Promise<{ ok: true } | { ok:
 export const STOCK_TAKEN = ["paid", "preparing", "out_for_delivery", "delivered"];
 
 export async function notifyOwner(shop: Shop, text: string) {
-  if (!shop.owner_whatsapp) return;
+  const alertTo = shop.owner_whatsapp.replace(/\D/g, "");
+  // A shop number can't message itself; with the WhatsApp Business app the owner already sees the chat.
+  if (!alertTo || alertTo === (shop.wa_display_number ?? "").replace(/\D/g, "")) return;
   try {
     await sendWhatsAppText(shop, shop.owner_whatsapp, text);
   } catch (e) {

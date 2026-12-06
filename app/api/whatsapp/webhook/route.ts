@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppCta, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
+import { parseEchoes, parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppCta, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
 import type { Shop } from "@/lib/types";
 
@@ -33,8 +33,16 @@ export async function POST(req: Request) {
   }
 
   const incoming = parseIncoming(payload);
+  const echoes = parseEchoes(payload);
   // Reply 200 to Meta right away; do the slow AI work after the response is sent.
   after(async () => {
+    for (const echo of echoes) {
+      try {
+        await recordOwnerReply(echo);
+      } catch (e) {
+        console.error("[webhook] failed to record owner reply", e);
+      }
+    }
     for (const msg of incoming) {
       try {
         await processMessage(msg);
@@ -44,6 +52,21 @@ export async function POST(req: Request) {
     }
   });
   return NextResponse.json({ ok: true });
+}
+
+// The owner replied from the WhatsApp Business app on their phone: show it in the
+// dashboard chat and let the bot step back (it takes over again after 2 quiet minutes).
+async function recordOwnerReply(echo: ReturnType<typeof parseEchoes>[number]) {
+  const db = supabaseAdmin() as any;
+  const { data: shop } = await db.from("shops").select("id").eq("wa_phone_number_id", echo.phoneNumberId).maybeSingle();
+  if (!shop) return;
+  const customer = await getOrCreateCustomer(shop.id, echo.to, "");
+  const { error } = await db
+    .from("messages")
+    .insert({ shop_id: shop.id, customer_id: customer.id, role: "owner", body: echo.text, wa_message_id: echo.waMessageId ?? null });
+  if (error?.code === "23505") return; // already recorded
+  if (error) throw error;
+  await db.from("customers").update({ bot_paused: true }).eq("id", customer.id);
 }
 
 async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {

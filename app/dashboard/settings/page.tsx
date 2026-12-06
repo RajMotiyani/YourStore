@@ -5,9 +5,13 @@ import { THEME_COLORS, THEME_MODES, brandColor, themeMode } from "@/lib/theme";
 import { logout } from "../../login/actions";
 import { welcomeExamples } from "@/lib/welcome";
 import { WelcomeEditor } from "./welcome";
+import { ConnectWhatsApp } from "./connect";
+import { signupConfig } from "@/lib/connect";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
+  const signup = signupConfig();
+  const graphVersion = process.env.GRAPH_API_VERSION || "v23.0";
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://YOUR-APP.vercel.app").trim().replace(/\/+$/, "");
   return (
     <>
@@ -125,18 +129,31 @@ export default async function SettingsPage() {
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>WhatsApp connection</h2>
-          <p className="muted">
-            From developers.facebook.com, your app, WhatsApp, API Setup. Webhook URL to paste in Meta: <code>{appUrl}/api/whatsapp/webhook</code>
+          <h2 style={{ marginTop: 0 }}>💬 WhatsApp connection</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {shop.wa_phone_number_id
+              ? <>The bot is answering on <b>{shop.wa_display_number ? `+${shop.wa_display_number}` : "your number"}</b>.</>
+              : <>Use your shop&apos;s current WhatsApp number. You keep the WhatsApp Business app on your phone and still see every chat. The bot replies to customers day and night.</>}
           </p>
-          <div className="grid">
-            <div className="field"><label>Phone number ID</label><input name="wa_phone_number_id" defaultValue={shop.wa_phone_number_id ?? ""} /></div>
-            <div className="field">
-              <label>Access token {shop.wa_access_token ? "(saved; paste a new one to replace)" : ""}</label>
-              <input name="wa_access_token" type="password" autoComplete="off" />
+          <ConnectWhatsApp appId={signup.appId} configId={signup.configId} version={graphVersion} connectedNumber={shop.wa_phone_number_id ? shop.wa_display_number || "yes" : ""} />
+          <ul className="muted" style={{ paddingLeft: 18 }}>
+            <li>Your number must be on the <b>WhatsApp Business</b> app (free on Play Store), updated to the latest version.</li>
+            <li>When you reply to a customer from your phone, the bot steps back. If you go quiet for 2 minutes, it takes over again.</li>
+          </ul>
+          <div className="field"><label>Number for order alerts (optional, a different number from the shop&apos;s)</label><input name="owner_whatsapp" defaultValue={shop.owner_whatsapp} placeholder="919876543210" /></div>
+          <details style={{ marginBottom: 12 }}>
+            <summary className="muted">Advanced: enter Meta details by hand</summary>
+            <p className="muted">
+              From developers.facebook.com, your app, WhatsApp, API Setup. Webhook URL to paste in Meta: <code>{appUrl}/api/whatsapp/webhook</code>
+            </p>
+            <div className="grid">
+              <div className="field"><label>Phone number ID</label><input name="wa_phone_number_id" defaultValue={shop.wa_phone_number_id ?? ""} /></div>
+              <div className="field">
+                <label>Access token {shop.wa_access_token ? "(saved; paste a new one to replace)" : ""}</label>
+                <input name="wa_access_token" type="password" autoComplete="off" />
+              </div>
             </div>
-            <div className="field"><label>Your own WhatsApp number (for order alerts)</label><input name="owner_whatsapp" defaultValue={shop.owner_whatsapp} placeholder="919876543210" /></div>
-          </div>
+          </details>
           <label className="row" style={{ margin: 0 }}>
             <input type="checkbox" name="bot_enabled" defaultChecked={shop.bot_enabled} style={{ width: "auto" }} /> Bot is on (untick to pause it for all chats)
           </label>
