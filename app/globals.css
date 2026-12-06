@@ -319,3 +319,10 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
 /* Connect WhatsApp (Meta signup) */
 .wa-connect { background: #25d366; color: #fff; border: 0; font-weight: 600; padding: 12px 18px; border-radius: 10px; width: 100%; max-width: 360px; }
 .wa-connect:disabled { opacity: .7; }
+
+/* Sold in shop (counter sales) */
+.db-sold { margin: 0 0 8px; }
+.db-sold > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--brand-text, var(--brand)); padding: 4px 0; }
+.db-sold-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.db-sold-row > span { flex: 1; min-width: 0; }
+.db-sold-row button { padding: 8px 12px; font-size: 14px; border-radius: 8px; min-width: 48px; }

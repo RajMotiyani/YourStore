@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
 import { businessType } from "@/lib/businessTypes";
-import { deleteProduct, importProducts, saveProduct, toggleStock } from "../actions";
+import { adjustShopStock, deleteProduct, importProducts, saveProduct, toggleStock } from "../actions";
 import { availableQty, rupees, stockLabel, type Product, type Variant } from "@/lib/types";
 
 const BLANK_ROWS = 3;
@@ -158,6 +158,37 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                         })}
                       </div>
                     )}
+                    {(() => {
+                      // Only things with a counted stock can be sold at the counter.
+                      const counted = (p.variants ?? []).length
+                        ? p.variants.filter((v) => v.stock !== null && v.stock !== undefined).map((v) => ({ key: v.name, label: v.name, q: Math.max(0, v.stock ?? 0) }))
+                        : p.stock_qty !== null && p.stock_qty !== undefined
+                          ? [{ key: "", label: "Stock", q: Math.max(0, p.stock_qty) }]
+                          : [];
+                      if (!counted.length) return null;
+                      return (
+                        <details className="db-sold">
+                          <summary>🛒 Sold in shop</summary>
+                          {counted.map((c) => (
+                            <div key={c.key} className="db-sold-row">
+                              <span>{c.label}: <b>{c.q}</b> left</span>
+                              <form action={adjustShopStock}>
+                                <input type="hidden" name="id" value={p.id} />
+                                <input type="hidden" name="variant" value={c.key} />
+                                <input type="hidden" name="delta" value="+1" />
+                                <button className="secondary" title="Got one back (return or new stock)">+1</button>
+                              </form>
+                              <form action={adjustShopStock}>
+                                <input type="hidden" name="id" value={p.id} />
+                                <input type="hidden" name="variant" value={c.key} />
+                                <input type="hidden" name="delta" value="-1" />
+                                <button disabled={c.q === 0} title="Sold one at the counter">−1 Sold</button>
+                              </form>
+                            </div>
+                          ))}
+                        </details>
+                      );
+                    })()}
                     <div className="db-prod-actions">
                       <form action={toggleStock}>
                         <input type="hidden" name="id" value={p.id} />

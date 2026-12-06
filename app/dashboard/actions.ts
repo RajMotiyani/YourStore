@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { fetchBotNumber, sendWhatsAppText, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
 
 /** Show a yellow note on the Orders page (a thrown error would show a blank error page in production). */
@@ -158,6 +159,21 @@ export async function toggleStock(form: FormData) {
     .update({ in_stock: form.get("in_stock") === "true" })
     .eq("id", str(form, "id"));
   revalidatePath("/dashboard/products");
+}
+
+/** "Sold in shop": the owner sold one at the counter (−1), or got one back (+1). */
+export async function adjustShopStock(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const id = str(form, "id");
+  const variant = str(form, "variant");
+  // Only the owner's own products (RLS also checks this).
+  const { data: p } = await supabase.from("products").select("id").eq("id", id).eq("shop_id", shop.id).maybeSingle();
+  if (!p) return;
+  const admin = supabaseAdmin() as any;
+  if (str(form, "delta") === "+1") await admin.rpc("release_stock", { p_product: id, p_variant: variant, p_qty: 1 });
+  else await admin.rpc("reserve_stock", { p_product: id, p_variant: variant, p_qty: 1 }); // stops at 0
+  revalidatePath("/dashboard/products");
+  revalidatePath(`/shop/${shop.id}`);
 }
 
 export async function deleteProduct(form: FormData) {
