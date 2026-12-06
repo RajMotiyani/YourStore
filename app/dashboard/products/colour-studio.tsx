@@ -168,7 +168,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
     ctx.putImageData(img, 0, 0);
   }
 
-  async function findAuto() {
+  async function findAuto(): Promise<Float32Array | null> {
     setBusy(true);
     setStatus("Finding the clothes in your photo… (first time takes a few seconds)");
     try {
@@ -183,14 +183,17 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         setMask(null);
         draw(c, null);
         setStatus("Couldn't find clothes on a person here. Tap on the garment in the photo to select it.");
+        return null;
       } else {
         setMask(m);
         draw(c, m);
         markSame(c, m);
         setStatus("The blue area will get the new colours. Not right? Tap on the garment to select it instead.");
+        return m;
       }
     } catch (e) {
       setStatus(`Couldn't load the photo tool: ${(e as Error).message}. Check your internet and try again.`);
+      return null;
     } finally {
       setBusy(false);
     }
@@ -269,35 +272,44 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
   }
 
   async function make() {
-    if (!mask) return setStatus("First find or tap the clothes in the photo.");
     if (!colours.length) return setStatus("Type your colours in the table above first.");
+    if (!source()) return setStatus("Choose the product's main photo above first.");
+    // No selection yet (or the page was reloaded): find the clothes first, automatically.
+    const sel = mask ?? (await findAuto());
+    if (!sel) return;
     setBusy(true);
     setStatus("Making colour photos…");
-    const c = await photo();
-    // A big new main photo plus all the colour photos can be too much to upload at once: send a smaller copy.
-    const mainInput = root.current?.closest("form")?.querySelector<HTMLInputElement>('input[name="photo"]');
-    const chosen = mainInput?.files?.[0];
-    if (chosen && chosen.size > 600_000) setFile("photo", await small(chosen, 1600, "photo.jpg"));
-    for (let i = 0; i < colours.length; i++) {
-      const col = colours[i];
-      const tricky = col.kind === "printed" || col.kind === "embroidered";
-      if (col.same || (tricky && !col.force)) continue;
-      const out = recolor(c, mask, rgbToLab(...hexToRgb(col.hex)));
-      const blob: Blob = await new Promise((ok) => out.toBlob((b) => ok(b!), "image/jpeg", 0.88));
-      const file = new File([blob], `${col.name.replace(/\W+/g, "-")}-preview.jpg`, { type: "image/jpeg" });
-      // Put the new photo (and the fabric close-up) into this colour's rows of the form.
-      for (const n of col.rows) {
-        setFile(`opt_photo_${n}`, file);
-        const flag = document.querySelector<HTMLInputElement>(`input[name="opt_preview_${n}"]`);
-        if (flag) flag.value = "1";
+    try {
+      const c = await photo();
+      // A big new main photo plus all the colour photos can be too much to upload at once: send a smaller copy.
+      const mainInput = root.current?.closest("form")?.querySelector<HTMLInputElement>('input[name="photo"]');
+      const chosen = mainInput?.files?.[0];
+      if (chosen && chosen.size > 600_000) setFile("photo", await small(chosen, 1600, "photo.jpg"));
+      for (let i = 0; i < colours.length; i++) {
+        const col = colours[i];
+        const tricky = col.kind === "printed" || col.kind === "embroidered";
+        if (col.same || (tricky && !col.force)) continue;
+        const out = recolor(c, sel, rgbToLab(...hexToRgb(col.hex)));
+        const blob: Blob = await new Promise((ok) => out.toBlob((b) => ok(b!), "image/jpeg", 0.88));
+        const file = new File([blob], `${col.name.replace(/\W+/g, "-")}-preview.jpg`, { type: "image/jpeg" });
+        // Put the new photo (and the fabric close-up) into this colour's rows of the form.
+        for (const n of col.rows) {
+          setFile(`opt_photo_${n}`, file);
+          const flag = document.querySelector<HTMLInputElement>(`input[name="opt_preview_${n}"]`);
+          if (flag) flag.value = "1";
+        }
+        if (col.swatch) {
+          const sw = await small(col.swatch, 640, `${col.name.replace(/\W+/g, "-")}-fabric.jpg`);
+          for (const n of col.rows) setFile(`opt_swatch_${n}`, sw);
+        }
+        patch(i, { result: URL.createObjectURL(blob) });
       }
-      if (col.swatch) {
-        const sw = await small(col.swatch, 640, `${col.name.replace(/\W+/g, "-")}-fabric.jpg`);
-        for (const n of col.rows) setFile(`opt_swatch_${n}`, sw);
-      }
-      patch(i, { result: URL.createObjectURL(blob) });
+    } catch (e) {
+      setStatus(`Couldn't make the photos: ${(e as Error).message}`);
+      return;
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
     const saveWord = mainImage ? "Save changes" : "Add";  // the form's own button
     setStatus(`Done! Check the photos below, then press "${saveWord}" at the bottom to keep them.`);
   }
@@ -313,7 +325,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
       {!hasPhoto && <p className="cs-note warn">First choose the product&apos;s main photo above (the full suit).</p>}
       <div className="cs-step"><b>1.</b> Show where the clothing is</div>
       <div className="row" style={{ gap: 8, marginBottom: 8 }}>
-        <button type="button" onClick={findAuto} disabled={busy}>✨ Find the clothes</button>
+        <button type="button" onClick={() => findAuto()} disabled={busy}>✨ Find the clothes</button>
         <span className="muted">or tap on the garment in the photo</span>
       </div>
       <canvas ref={view} className="cs-view" onClick={tapAt} />
@@ -358,7 +370,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         })}
       </div>
 
-      <button type="button" onClick={make} disabled={busy || !mask} style={{ marginTop: 10 }}>🪄 Make colour photos</button>
+      <button type="button" onClick={make} disabled={busy} style={{ marginTop: 10 }}>🪄 Make colour photos</button>
       {status && <p className="muted" style={{ marginBottom: 0 }}>{status}</p>}
     </details>
   );
