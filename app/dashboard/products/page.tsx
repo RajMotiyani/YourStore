@@ -101,11 +101,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     {(
                       <td>
                         <div className="row" style={{ flexWrap: "nowrap" }}>
-                          {v?.image_url && <img src={v.image_url} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}
+                          {v?.image_url && (
+                            <a href={v.image_url} target="_blank" rel="noreferrer" title="Open the full photo">
+                              <img src={v.image_url} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />
+                            </a>
+                          )}
                           <input name={`opt_photo_${n}`} type="file" accept="image/*" style={{ width: "auto" }} />
                           <input type="hidden" name={`opt_preview_${n}`} defaultValue="" />
                           <input type="file" name={`opt_swatch_${n}`} accept="image/*" hidden />
-                          {v?.preview && <span className="pill" title="Made with Make colour photos">preview</span>}
+                          {v?.preview && <span className="muted" style={{ fontSize: 12, whiteSpace: "nowrap" }} title="Made with Make colour photos">🎨 made from main photo</span>}
                         </div>
                       </td>
                     )}
