@@ -20,6 +20,8 @@ export type Shop = {
   instagram: string;
   offers: string;
   wa_display_number: string;
+  theme_color?: string; // after 009_theme.sql
+  theme_mode?: string; // "light" | "dark" | "auto"
 };
 
 export type Product = {

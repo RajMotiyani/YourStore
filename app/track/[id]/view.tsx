@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/theme";
 import { rupees } from "@/lib/types";
 import { stepIndex, stepTimes, TRACK_STEPS, when, type TrackedOrder } from "@/lib/tracking";
 
@@ -24,7 +25,7 @@ export function TrackView({
   const waNum = wa.length === 10 ? `91${wa}` : wa;
 
   return (
-    <div className="sf">
+    <div className="sf" style={brandStyle(shop)}>
       <header className="sf-top">
         <div className="sf-top-in">
           <div className="sf-brand">

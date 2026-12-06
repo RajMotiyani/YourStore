@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` and `008_order_tracking.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` `008_order_tracking.sql` and `009_theme.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -233,3 +233,12 @@ Create the template once in **WhatsApp Manager → Message templates → Create 
 Approval usually takes minutes to a few hours. If you choose another name or language, set `WHATSAPP_ORDER_TEMPLATE` / `WHATSAPP_ORDER_TEMPLATE_LANG` in Vercel (Config) and redeploy.
 
 If an update can't be delivered, the Orders page shows a yellow note saying why. Replies you type in **Chats** still follow the 24-hour rule; the chat page tells you when the window is closed.
+
+## Dashboard on your phone, and your brand colour
+
+The dashboard works like an app on a phone: tabs at the bottom (Orders, Catalogue, Chats, Test bot, Settings). On a computer the same tabs are on the left.
+
+- **Orders** opens with today's sales, the last 7 days, what needs doing (waiting for payment, to pack, to deliver), items running low, and a button to share your shop link on WhatsApp.
+- Each order is a card with **one button for the next step** (Mark paid → Start preparing → Out for delivery → Mark delivered), plus Call and WhatsApp buttons for the customer. Other status changes and the tracking link are under **More**.
+- Search orders by name, phone or order number.
+- **Settings → Look and feel:** pick a brand colour (used on the dashboard, your shop page and the tracking page) and Light, Dark or "Same as my phone". Needs `supabase/009_theme.sql` run once.

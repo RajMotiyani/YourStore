@@ -29,8 +29,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
-      <form action={saveProduct} className="card" key={editing?.id ?? "new"}>
-        <h2 style={{ marginTop: 0 }}>{editing ? `Edit ${editing.name}` : `Add a ${word}`}</h2>
+      <details className="card db-add" open={!!editing || products.length === 0} key={editing?.id ?? "new"}>
+      <summary>{editing ? `✏️ Edit ${editing.name}` : `➕ Add a ${word}`}</summary>
+      <form action={saveProduct}>
         <input type="hidden" name="id" value={editing?.id ?? ""} />
         <div className="grid">
           <div className="field"><label>Name</label><input name="name" required defaultValue={editing?.name} placeholder={bt.namePlaceholder} /></div>
@@ -66,6 +67,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <div className="field">
           <label style={{ fontWeight: 600, color: "var(--ink)" }}>{bt.optionsLabel} (optional)</label>
           <div className="muted" style={{ marginBottom: 6 }}>{bt.optionsHelp}</div>
+          <div className="db-scroll">
           <table>
             <thead>
               <tr>
@@ -103,6 +105,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               })}
             </tbody>
           </table>
+          </div>
           <div className="muted" style={{ marginTop: 4 }}>
             Need more rows? Save, then click Edit: {BLANK_ROWS} new empty rows appear each time.
             {!editing && " Photos for each option can be added after saving."}
@@ -116,55 +119,68 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           {editing && <a href="/dashboard/products">Cancel</a>}
         </div>
       </form>
+      </details>
 
       {products.length === 0 ? (
         <p className="muted">Nothing here yet. Add a few, or paste a list below.</p>
       ) : (
-        <table>
-          <thead><tr><th>{bt.itemWord}</th><th>Category</th><th>Price</th><th>{bt.tracksStock || bt.optionsHaveStock ? "Stock" : "Options"}</th><th>Selling</th><th></th></tr></thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <div className="row" style={{ flexWrap: "nowrap" }}>
-                    {p.image_url ? (
-                      <img src={p.image_url} alt="" width={48} height={48} style={{ objectFit: "cover", borderRadius: 6 }} />
-                    ) : (
-                      <a href={`/dashboard/products?edit=${p.id}`} className="muted" style={{ width: 48, fontSize: 11 }}>+ photo</a>
-                    )}
-                    <div><b>{p.name}</b><div className="muted">{p.description}</div></div>
-                  </div>
-                </td>
-                <td>{p.category}</td>
-                <td>{rupees(p.price)}{p.unit ? <span className="muted"> {p.unit}</span> : null}</td>
-                <td>
-                  {(p.variants ?? []).length > 0 ? (
-                    p.variants.map((v) => (
-                      <div key={v.name} className={availableQty(p, v.name) === 0 ? "error" : undefined}>
-                        {v.name}
-                        {v.price !== null && v.price !== undefined ? ` · ${rupees(v.price)}` : ""}
-                        {stockLabel(availableQty(p, v.name)) ? ` · ${stockLabel(availableQty(p, v.name))}` : ""}
+        <>
+          <h2>{products.length} {products.length === 1 ? word : bt.itemWord.toLowerCase() + "s"}</h2>
+          <div className="db-plist">
+            {products.map((p) => {
+              const total = availableQty(p);
+              return (
+                <div key={p.id} className={`db-prod${p.in_stock ? "" : " off"}`}>
+                  <a className="db-prod-img" href={`/dashboard/products?edit=${p.id}`}>
+                    {p.image_url ? <img src={p.image_url} alt="" /> : <span>+ photo</span>}
+                  </a>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="db-prod-name">{p.name}</div>
+                    <div className="db-prod-meta">
+                      <b style={{ color: "var(--ink)" }}>{rupees(p.price)}</b>
+                      {p.unit ? ` ${p.unit}` : ""}
+                      {p.category ? ` · ${p.category}` : ""}
+                      {(p.variants ?? []).length === 0 && (
+                        <span className={total === 0 ? "error" : undefined}> · {stockLabel(total) || "unlimited"}</span>
+                      )}
+                    </div>
+                    {(p.variants ?? []).length > 0 && (
+                      <div className="db-prod-opts">
+                        {p.variants.map((v) => {
+                          const q = availableQty(p, v.name);
+                          return (
+                            <span key={v.name} className={`db-opt${q === 0 ? " out" : q !== null && q <= 2 ? " low" : ""}`}>
+                              {v.name}
+                              {v.price !== null && v.price !== undefined ? ` ${rupees(v.price)}` : ""}
+                              {q !== null && q > 0 ? ` · ${q}` : ""}
+                            </span>
+                          );
+                        })}
                       </div>
-                    ))
-                  ) : (
-                    <span className={availableQty(p) === 0 ? "error" : undefined}>{stockLabel(availableQty(p)) || "unlimited"}</span>
-                  )}
-                </td>
-                <td>
-                  <form action={toggleStock}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <input type="hidden" name="in_stock" value={String(!p.in_stock)} />
-                    <button className="secondary" title="Turn selling on or off without changing stock">{p.in_stock ? "On" : "Paused"}</button>
-                  </form>
-                </td>
-                <td className="row">
-                  <a href={`/dashboard/products?edit=${p.id}`}>Edit</a>
-                  <form action={deleteProduct}><input type="hidden" name="id" value={p.id} /><button className="danger">Delete</button></form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    )}
+                    <div className="db-prod-actions">
+                      <form action={toggleStock}>
+                        <input type="hidden" name="id" value={p.id} />
+                        <input type="hidden" name="in_stock" value={String(!p.in_stock)} />
+                        <button className="secondary" title="Turn selling on or off without changing stock">
+                          {p.in_stock ? "🟢 Selling" : "⏸ Paused"}
+                        </button>
+                      </form>
+                      <a className="btn" href={`/dashboard/products?edit=${p.id}`}>Edit</a>
+                      <details className="db-del">
+                        <summary>Delete</summary>
+                        <form action={deleteProduct}>
+                          <input type="hidden" name="id" value={p.id} />
+                          <button className="danger">Yes, delete</button>
+                        </form>
+                      </details>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       <form action={importProducts} className="card" style={{ marginTop: 16 }}>

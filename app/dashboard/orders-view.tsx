@@ -1,0 +1,225 @@
+import Link from "next/link";
+import { setOrderStatus } from "./actions";
+import { ShareShop } from "./share";
+import { ORDER_STATUSES, STATUS_LABEL, availableQty, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
+
+export type OrderRow = Order & { customers: { id: string; name: string; wa_number: string; is_test: boolean } };
+
+/** The one obvious next step for each status. */
+const NEXT: Partial<Record<OrderStatus, { to: OrderStatus; label: string; hint: string }>> = {
+  awaiting_payment: { to: "paid", label: "✓ Mark paid and confirm", hint: "Check your UPI app first. This confirms the order and tells the customer." },
+  paid: { to: "preparing", label: "📦 Start preparing", hint: "Tells the customer their order is being prepared." },
+  preparing: { to: "out_for_delivery", label: "🛵 Out for delivery", hint: "Tells the customer it's on the way." },
+  out_for_delivery: { to: "delivered", label: "🎉 Mark delivered", hint: "Tells the customer it's delivered." },
+};
+
+const FILTERS: { id: string; label: string; match: (o: OrderRow) => boolean }[] = [
+  { id: "", label: "All", match: () => true },
+  { id: "todo", label: "To do", match: (o) => ["awaiting_payment", "paid", "preparing", "out_for_delivery"].includes(o.status) },
+  ...ORDER_STATUSES.map((s) => ({ id: s, label: STATUS_LABEL[s], match: (o: OrderRow) => o.status === s })),
+];
+
+const inr = (n: number) => rupees(Math.round(n));
+const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const istDay = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+
+function greeting() {
+  const h = Number(new Date().toLocaleString("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+export function OrdersView({
+  shop,
+  orders,
+  products,
+  filter = "",
+  q = "",
+  saved,
+  warn,
+}: {
+  shop: { id: string; name: string };
+  orders: OrderRow[];
+  products: Product[];
+  filter?: string;
+  q?: string;
+  saved?: string;
+  warn?: string;
+}) {
+  const today = istDay(new Date());
+  const weekAgo = Date.now() - 7 * 86400_000;
+  const real = orders.filter((o) => !o.customers?.is_test);
+  const paid = (o: OrderRow) => !!o.paid_at && o.status !== "cancelled";
+  const salesToday = real.filter((o) => paid(o) && istDay(o.paid_at!) === today).reduce((s, o) => s + Number(o.total), 0);
+  const salesWeek = real.filter((o) => paid(o) && new Date(o.paid_at!).getTime() > weekAgo).reduce((s, o) => s + Number(o.total), 0);
+  const ordersToday = orders.filter((o) => istDay(o.created_at) === today).length;
+  const count = (s: OrderStatus[]) => orders.filter((o) => s.includes(o.status)).length;
+  const toPay = count(["awaiting_payment"]);
+  const toPack = count(["paid"]);
+  const toDeliver = count(["preparing", "out_for_delivery"]);
+
+  const low = products
+    .filter((p) => p.in_stock)
+    .flatMap((p) =>
+      (p.variants ?? []).length
+        ? p.variants.map((v) => ({ p, label: `${p.name} (${v.name})`, qty: availableQty(p, v.name) }))
+        : [{ p, label: p.name, qty: availableQty(p) }]
+    )
+    .filter((x) => x.qty !== null && x.qty !== undefined && Number.isFinite(x.qty) && (x.qty as number) <= 2)
+    .slice(0, 6);
+
+  const f = FILTERS.find((x) => x.id === filter) ?? FILTERS[0];
+  const needle = q.trim().toLowerCase().replace(/^#/, "");
+  const digits = needle.replace(/\D/g, "");
+  const shown = orders.filter(f.match).filter(
+    (o) =>
+      !needle ||
+      String(o.order_number) === needle ||
+      (o.delivery?.name ?? "").toLowerCase().includes(needle) ||
+      (o.customers?.name ?? "").toLowerCase().includes(needle) ||
+      (digits.length >= 4 && o.customers?.wa_number?.includes(digits))
+  );
+  const href = (id: string) => `/dashboard${id ? `?status=${id}` : ""}`;
+
+  return (
+    <>
+      {saved && <div className="notice ok">✓ Settings saved.</div>}
+      {warn && <div className="notice">⚠️ {warn}</div>}
+
+      <div className="db-hello">
+        <h1>{greeting()} 👋</h1>
+      </div>
+
+      <div className="db-stats">
+        <div className="db-stat main"><span>Sales today</span><b>{inr(salesToday)}</b></div>
+        <div className="db-stat"><span>Last 7 days</span><b>{inr(salesWeek)}</b></div>
+        <div className="db-stat"><span>New orders today</span><b>{ordersToday}</b></div>
+      </div>
+
+      {(toPay > 0 || toPack > 0 || toDeliver > 0) && (
+        <div className="db-todo">
+          {toPay > 0 && <Link href={href("awaiting_payment")} className="db-todo-item warn"><b>{toPay}</b> waiting for payment</Link>}
+          {toPack > 0 && <Link href={href("paid")} className="db-todo-item"><b>{toPack}</b> paid, to pack</Link>}
+          {toDeliver > 0 && <Link href={href("todo")} className="db-todo-item"><b>{toDeliver}</b> to deliver</Link>}
+        </div>
+      )}
+
+      {low.length > 0 && (
+        <div className="card db-low">
+          <b>⚠️ Running low</b>
+          <ul>
+            {low.map((x) => (
+              <li key={x.label}>
+                <Link href={`/dashboard/products?edit=${x.p.id}`}>{x.label}</Link>{" "}
+                <span className={x.qty === 0 ? "error" : "muted"}>{x.qty === 0 ? "sold out" : `${x.qty} left`}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ShareShop path={`/shop/${shop.id}`} shopName={shop.name} />
+
+      <h2>Orders</h2>
+      <form className="db-search" action="/dashboard">
+        {filter && <input type="hidden" name="status" value={filter} />}
+        <input name="q" defaultValue={q} placeholder="Search by name, phone or order #" type="search" />
+        <button className="secondary">Search</button>
+      </form>
+      <div className="db-chips">
+        {FILTERS.map((x) => {
+          const n = orders.filter(x.match).length;
+          return (
+            <Link key={x.id} href={href(x.id)} className={`db-chip${x.id === f.id ? " on" : ""}`}>
+              {x.label}{x.id ? ` ${n}` : ""}
+            </Link>
+          );
+        })}
+      </div>
+
+      {orders.length === 0 ? (
+        <div className="card db-empty">
+          <b>No orders yet</b>
+          <p className="muted">Share your shop link above, or place a practice order in <Link href="/dashboard/test-chat">Test bot</Link>.</p>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="muted">No orders match. <Link href="/dashboard">Show all</Link></p>
+      ) : (
+        <div className="db-orders">
+          {shown.map((o) => <OrderCard key={o.id} o={o} />)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function OrderCard({ o }: { o: OrderRow }) {
+  const next = NEXT[o.status];
+  const phone = o.customers?.is_test ? "" : o.customers?.wa_number ?? "";
+  const name = o.delivery?.name || o.customers?.name || "Customer";
+  return (
+    <article className={`db-order s-${o.status}`}>
+      <header>
+        <b>#{o.order_number}</b>
+        <span className="muted">{fmt(o.created_at)}</span>
+        <span className="spacer" />
+        <span className={`pill ${o.status}`}>{STATUS_LABEL[o.status]}</span>
+      </header>
+
+      <div className="db-order-who">
+        <div>
+          <Link href={`/dashboard/chats/${o.customers?.id}`} className="db-order-name">{name}</Link>
+          <div className="muted">{o.customers?.is_test ? "Test order" : `+${phone}`}</div>
+        </div>
+        {phone && (
+          <div className="row">
+            <a className="db-icon-btn" href={`tel:+${phone}`} title="Call">📞</a>
+            <a className="db-icon-btn" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer" title="WhatsApp">💬</a>
+          </div>
+        )}
+      </div>
+
+      <ul className="db-order-items">
+        {o.items.map((i, n) => (
+          <li key={`${i.product_id}-${n}`}>
+            <span>{i.qty} × {i.name}{i.note ? <span className="muted"> ({i.note})</span> : null}</span>
+            <span>{rupees(i.price * i.qty)}</span>
+          </li>
+        ))}
+        {Number(o.delivery_fee) > 0 && <li className="muted"><span>Delivery</span><span>{rupees(o.delivery_fee)}</span></li>}
+        <li className="db-order-total"><span>Total</span><b>{rupees(o.total)}</b></li>
+      </ul>
+
+      {(o.delivery?.address || o.delivery?.date || o.delivery?.notes) && (
+        <div className="db-order-addr">
+          📍 {o.delivery?.address}
+          {(o.delivery?.date || o.delivery?.notes) && <div className="muted">{[o.delivery?.date, o.delivery?.notes].filter(Boolean).join(" · ")}</div>}
+        </div>
+      )}
+
+      <footer>
+        {next && (
+          <form action={setOrderStatus}>
+            <input type="hidden" name="id" value={o.id} />
+            <input type="hidden" name="status" value={next.to} />
+            <button className="db-next" title={next.hint}>{next.label}</button>
+          </form>
+        )}
+        <details className="db-more">
+          <summary>More</summary>
+          {/* key: re-create the form when the status changes, so the dropdown shows the new status */}
+          <form key={`${o.id}-${o.status}`} action={setOrderStatus} className="row">
+            <input type="hidden" name="id" value={o.id} />
+            <select name="status" defaultValue={o.status} aria-label="Change status">
+              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+            </select>
+            <button className="secondary">Change</button>
+          </form>
+          <div className="row">
+            <a href={`/track/${o.id}`} target="_blank" rel="noreferrer">Tracking page ↗</a>
+            {o.payment_url && <a href={o.payment_url} target="_blank" rel="noreferrer">Payment link ↗</a>}
+          </div>
+        </details>
+      </footer>
+    </article>
+  );
+}

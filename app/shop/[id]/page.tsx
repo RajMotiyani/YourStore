@@ -5,6 +5,7 @@ import { businessType } from "@/lib/businessTypes";
 import type { Product } from "@/lib/types";
 import { Storefront, type PublicShop } from "./storefront";
 import { demoShop } from "@/lib/demo";
+import { brandColor } from "@/lib/theme";
 
 // The public shop page customers open from WhatsApp. No login needed.
 // Only public fields are passed to the browser (see "pub" below): never tokens or owner details.
@@ -55,6 +56,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     connected: Boolean(s.wa_phone_number_id),
     optionsLabel: businessType(s.business_type).optionsLabel || "Options",
     demo: Boolean(s.demo),
+    color: brandColor(s),
   };
   return <Storefront shop={pub} products={data.products} initialQuery={q ?? ""} />;
 }

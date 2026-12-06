@@ -58,8 +58,20 @@ export async function saveSettings(form: FormData) {
   if (token) update.wa_access_token = token;
   const { error } = await supabase.from("shops").update(update).eq("id", shop.id);
   if (error) throw new Error(error.message);
-  revalidatePath("/dashboard", "layout");
-  redirect("/dashboard?saved=1");
+
+  // Theme is saved on its own so a missing 009_theme.sql doesn't block the rest.
+  let warn = "";
+  const color = str(form, "theme_color").toLowerCase();
+  const mode = str(form, "theme_mode");
+  if (/^#[0-9a-f]{6}$/.test(color) || ["light", "dark", "auto"].includes(mode)) {
+    const theme: Record<string, string> = {};
+    if (/^#[0-9a-f]{6}$/.test(color)) theme.theme_color = color;
+    if (["light", "dark", "auto"].includes(mode)) theme.theme_mode = mode;
+    const { error: themeErr } = await supabase.from("shops").update(theme).eq("id", shop.id);
+    if (themeErr) warn = "Your settings were saved, but not the colours. Run supabase/009_theme.sql in Supabase (SQL Editor), then save again.";
+  }
+  revalidatePath("/", "layout");
+  redirect(warn ? `/dashboard?saved=1&warn=${encodeURIComponent(warn)}` : "/dashboard?saved=1");
 }
 
 // ---------- products ----------

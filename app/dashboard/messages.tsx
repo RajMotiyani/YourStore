@@ -27,7 +27,7 @@ export function Messages({ messages }: { messages: Msg[] }) {
       {messages.map((m) => (
         <div key={m.id} className={`bubble ${m.role}`} style={m.typing ? { fontStyle: "italic", opacity: 0.7 } : undefined}>
           <div className="who">
-            {WHO[m.role] ?? m.role} · {new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+            {WHO[m.role] ?? m.role} · {new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}
           </div>
           {m.image_url && (
             <img src={m.image_url} alt="" style={{ display: "block", maxWidth: 220, borderRadius: 8, marginBottom: 4 }} />

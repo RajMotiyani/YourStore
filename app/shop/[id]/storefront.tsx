@@ -19,6 +19,8 @@ export type PublicShop = {
   whatsapp: string;
   connected: boolean;
   optionsLabel: string;
+  /** Brand colour, e.g. #128c7e. */
+  color?: string;
   /** Sample shop: browsing works, ordering is turned off. */
   demo?: boolean;
 };
@@ -164,7 +166,7 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
   }
 
   return (
-    <div className="sf">
+    <div className="sf" style={shop.color ? ({ "--brand": shop.color, "--brand-tint": `color-mix(in srgb, ${shop.color} 12%, #fff)` } as React.CSSProperties) : undefined}>
       <header className="sf-top">
         <div className="sf-top-in">
           <div className="sf-brand">

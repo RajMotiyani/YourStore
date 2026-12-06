@@ -1,6 +1,8 @@
 import { getOwnerShop } from "@/lib/shop";
 import { saveSettings } from "../actions";
 import { BUSINESS_TYPE_LIST } from "@/lib/businessTypes";
+import { THEME_COLORS, THEME_MODES, brandColor, themeMode } from "@/lib/theme";
+import { logout } from "../../login/actions";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
@@ -9,6 +11,39 @@ export default async function SettingsPage() {
     <>
       <h1>Settings</h1>
       <form action={saveSettings}>
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>🎨 Look and feel</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Your brand colour is used on this dashboard, your shop page and the order tracking page.</p>
+          <div className="field">
+            <label>Brand colour</label>
+            <div className="db-swatches">
+              {THEME_COLORS.map((t) => (
+                <label key={t.color} className="db-swatch" title={t.name}>
+                  <input type="radio" name="theme_color" value={t.color} defaultChecked={brandColor(shop) === t.color} />
+                  <span style={{ background: t.color }} />
+                </label>
+              ))}
+              {!THEME_COLORS.some((t) => t.color === brandColor(shop)) && (
+                <label className="db-swatch" title="Your colour">
+                  <input type="radio" name="theme_color" value={brandColor(shop)} defaultChecked />
+                  <span style={{ background: brandColor(shop) }} />
+                </label>
+              )}
+            </div>
+          </div>
+          <div className="field">
+            <label>Dashboard mode</label>
+            <div className="db-modes">
+              {THEME_MODES.map((m) => (
+                <label key={m.id} className="db-mode">
+                  <input type="radio" name="theme_mode" value={m.id} defaultChecked={themeMode(shop) === m.id} />
+                  <span>{m.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Shop</h2>
           <div className="field">
@@ -88,7 +123,10 @@ export default async function SettingsPage() {
             <input type="checkbox" name="bot_enabled" defaultChecked={shop.bot_enabled} style={{ width: "auto" }} /> Bot is on (untick to pause it for all chats)
           </label>
         </div>
-        <button>Save settings</button>
+        <div className="db-savebar"><button>Save settings</button></div>
+      </form>
+      <form action={logout} style={{ marginTop: 24 }}>
+        <button className="secondary" style={{ width: "100%" }}>Log out</button>
       </form>
     </>
   );

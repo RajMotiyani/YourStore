@@ -218,3 +218,7 @@ alter table shops add column if not exists wa_display_number text not null defau
 
 -- ---------- Order tracking ----------
 alter table orders add column if not exists status_history jsonb not null default '[]';
+
+-- ---------- Theme ----------
+alter table shops add column if not exists theme_color text not null default '#128c7e';
+alter table shops add column if not exists theme_mode text not null default 'light';

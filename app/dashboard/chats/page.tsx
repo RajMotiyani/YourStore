@@ -17,18 +17,25 @@ export default async function ChatsPage() {
       {customers.length === 0 ? (
         <p className="muted">No customer chats yet. They appear here once customers message your WhatsApp number.</p>
       ) : (
-        <table>
-          <thead><tr><th>Customer</th><th>Last message</th><th>Bot</th></tr></thead>
-          <tbody>
-            {customers.map((c) => (
-              <tr key={c.id}>
-                <td><Link href={`/dashboard/chats/${c.id}`}>{c.name || "+" + c.wa_number}</Link><div className="muted">+{c.wa_number}</div></td>
-                <td>{c.last_message_at ? new Date(c.last_message_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }) : ""}</td>
-                <td>{c.bot_paused ? <span className="pill awaiting_payment">You are handling it</span> : <span className="pill">Bot active</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="db-chats">
+          {customers.map((c) => (
+            <Link key={c.id} href={`/dashboard/chats/${c.id}`} className="db-chatrow">
+              <span className="db-avatar">{(c.name || "#").slice(0, 1).toUpperCase()}</span>
+              <div className="db-chatrow-main">
+                <b>{c.name || "+" + c.wa_number}</b>
+                <span className="muted">+{c.wa_number}</span>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div className="muted">
+                  {c.last_message_at
+                    ? new Date(c.last_message_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
+                    : ""}
+                </div>
+                {c.bot_paused ? <span className="pill awaiting_payment">You</span> : <span className="pill">Bot</span>}
+              </div>
+            </Link>
+          ))}
+        </div>
       )}
     </>
   );

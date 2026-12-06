@@ -44,8 +44,7 @@ export function TestChat({ messages, action }: { messages: Msg[]; action: (f: Fo
       )}
       <div ref={endRef} />
       <form
-        className="row"
-        style={{ marginTop: 12 }}
+        className="db-reply"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -55,7 +54,7 @@ export function TestChat({ messages, action }: { messages: Msg[]; action: (f: Fo
           send(text);
         }}
       >
-        <input name="text" placeholder="e.g. Hi, what do you have in kurtis?" style={{ flex: 1 }} autoComplete="off" autoFocus />
+        <input name="text" placeholder="e.g. Hi, what do you have in kurtis?" autoComplete="off" />
         <button disabled={pending}>Send</button>
       </form>
     </>
