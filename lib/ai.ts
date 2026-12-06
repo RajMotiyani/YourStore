@@ -81,6 +81,14 @@ const PROVIDERS: ProviderDef[] = [
     defaultModels: ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507"],
   },
   {
+    // Microsoft's free AI models through GitHub (no card): a GitHub token with "Models" read access.
+    name: "github",
+    keyEnv: "GITHUB_MODELS_TOKEN",
+    modelsEnv: "GITHUB_MODELS",
+    baseUrl: "https://models.github.ai/inference",
+    defaultModels: ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "openai/gpt-4.1-nano"],
+  },
+  {
     name: "mistral",
     keyEnv: "MISTRAL_API_KEY",
     modelsEnv: "MISTRAL_MODELS",
