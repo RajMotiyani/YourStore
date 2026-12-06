@@ -232,27 +232,6 @@ export async function deleteProduct(form: FormData) {
   revalidatePath("/dashboard/products");
 }
 
-/** Bulk add from CSV text: name,price,category,description (header row optional). */
-export async function importProducts(form: FormData) {
-  const { supabase, shop } = await getOwnerShop();
-  const rows = str(form, "csv")
-    .split(/\r?\n/)
-    .map((l) => l.split(",").map((c) => c.trim()))
-    .filter((c) => c[0] && !/^name$/i.test(c[0]) && !isNaN(Number(c[1])));
-  if (rows.length === 0) return;
-  const { error } = await supabase.from("products").insert(
-    rows.map(([name, price, category = "", ...desc]) => ({
-      shop_id: shop.id,
-      name,
-      price: Number(price),
-      category,
-      description: desc.join(", "),
-    }))
-  );
-  if (error) throw new Error(error.message);
-  revalidatePath("/dashboard/products");
-}
-
 // ---------- orders ----------
 
 const CUSTOMER_UPDATE: Partial<Record<OrderStatus, string>> = {
