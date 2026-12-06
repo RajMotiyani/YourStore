@@ -225,7 +225,8 @@ alter table shops add column if not exists theme_mode text not null default 'lig
 
 -- ---------- Welcome message ----------
 alter table shops add column if not exists welcome_message text not null default '';
-create table if not exists carts (
+-- ---------- Shop-page cart codes (011) ----------
+create table if not exists cart_links (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references shops(id) on delete cascade,
   code text not null,
@@ -233,5 +234,5 @@ create table if not exists carts (
   total numeric not null default 0,
   created_at timestamptz not null default now()
 );
-create index if not exists carts_shop_code on carts (shop_id, code);
-alter table carts enable row level security;
+create index if not exists cart_links_shop_code on cart_links (shop_id, code);
+alter table cart_links enable row level security;

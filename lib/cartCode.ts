@@ -31,7 +31,7 @@ export async function saveCart(shopId: string, lines: CartLine[]) {
   if (!items.length) return null;
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
   const code = `${prefix(shop.name)}-${crypto.randomInt(10000, 100000)}`;
-  const { error } = await db.from("carts").insert({ shop_id: shopId, code, items, total });
+  const { error } = await db.from("cart_links").insert({ shop_id: shopId, code, items, total });
   if (error) {
     console.warn("[cart] not saved (run supabase/011_cart_links.sql?):", error.message);
     return null;
@@ -45,7 +45,7 @@ export async function expandCartCode(shopId: string, text: string): Promise<stri
   if (!m || text.length > 200) return text;
   const db = supabaseAdmin() as any;
   const { data: cart } = await db
-    .from("carts")
+    .from("cart_links")
     .select("items, total")
     .eq("shop_id", shopId)
     .eq("code", m[1])
