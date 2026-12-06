@@ -504,6 +504,9 @@ async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: str
  * Saves it, runs the AI if the bot is active, saves the reply and returns it.
  * Returns null when nothing should be sent (duplicate, bot paused, etc.).
  */
+/** A chat the owner took over goes back to the bot after this long with no reply from the shop. */
+const AUTO_RESUME_MS = 2 * 3600_000;
+
 export async function handleCustomerMessage(opts: {
   shop: Shop;
   customer: Customer;
@@ -523,7 +526,21 @@ export async function handleCustomerMessage(opts: {
   if (error) throw dbError(error);
   await db().from("customers").update({ last_message_at: new Date().toISOString() }).eq("id", customer.id);
 
-  if (!shop.bot_enabled || customer.bot_paused) return null;
+  if (!shop.bot_enabled) return null;
+  if (customer.bot_paused) {
+    // The owner took over. Resume by itself once the shop side has been quiet for a while.
+    const { data: last } = await db()
+      .from("messages")
+      .select("created_at")
+      .eq("customer_id", customer.id)
+      .in("role", ["owner", "bot"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const quietFor = last ? Date.now() - new Date(last.created_at).getTime() : Infinity;
+    if (quietFor < AUTO_RESUME_MS) return null;
+    await db().from("customers").update({ bot_paused: false }).eq("id", customer.id);
+  }
 
   let reply: string;
   let photos: Photo[] = [];
