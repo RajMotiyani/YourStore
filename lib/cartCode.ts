@@ -39,10 +39,12 @@ export async function saveCart(shopId: string, lines: CartLine[]) {
   return { code, count: items.reduce((s, i) => s + i.qty, 0), total };
 }
 
-/** If the customer sent a cart code, turn it back into the full order list for the bot. */
-export async function expandCartCode(shopId: string, text: string): Promise<string> {
+export type LinkItem = { product_id: string; name: string; variant: string | null; qty: number; price: number };
+
+/** The shop-page cart behind a code like "JVS-48213" in the customer's message, if any. */
+export async function findCartLink(shopId: string, text: string): Promise<{ code: string; items: LinkItem[]; total: number } | null> {
   const m = text.match(CART_CODE);
-  if (!m || text.length > 200) return text;
+  if (!m || text.length > 200) return null;
   const db = supabaseAdmin() as any;
   const { data: cart } = await db
     .from("cart_links")
@@ -52,13 +54,16 @@ export async function expandCartCode(shopId: string, text: string): Promise<stri
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!cart) return text;
-  const items = cart.items as { name: string; variant: string | null; qty: number; price: number }[];
+  return cart ? { code: m[1], items: cart.items as LinkItem[], total: Number(cart.total) } : null;
+}
+
+/** The cart as the full order list (what the dashboard chat shows instead of the code). */
+export function cartLinkText(link: { code: string; items: LinkItem[]; total: number }) {
   return [
-    `Hi! I'd like to order these from your shop page (cart ${m[1]}):`,
+    `Hi! I'd like to order these from your shop page (cart ${link.code}):`,
     "",
-    ...items.map((i) => `${i.qty} x ${i.name}${i.variant ? ` (${i.variant})` : ""} - ${rupees(i.price * i.qty)}`),
+    ...link.items.map((i) => `${i.qty} x ${i.name}${i.variant ? ` (${i.variant})` : ""} - ${rupees(i.price * i.qty)}`),
     "",
-    `Items total: ${rupees(Number(cart.total))}`,
+    `Items total: ${rupees(link.total)}`,
   ].join("\n");
 }

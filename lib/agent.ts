@@ -1,7 +1,7 @@
 import "server-only";
 import { renderWelcome, welcomeExamples } from "./welcome";
 import { supabaseAdmin } from "./supabase/admin";
-import { expandCartCode } from "./cartCode";
+import { cartLinkText, findCartLink, type LinkItem } from "./cartCode";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { orderOneLine, orderStatusText, trackUrl, type TrackedOrder } from "./tracking";
@@ -55,19 +55,24 @@ async function saveCart(customerId: string, patch: { items?: CartItem[]; deliver
 
 const cartTotal = (items: CartItem[]) => items.reduce((s, i) => s + Number(i.price) * i.qty, 0);
 
+/** Delivery fee for this cart: none when the customer picks up from the shop. */
+const feeFor = (shop: Shop, delivery: Delivery) => (delivery.method === "pickup" ? 0 : Number(shop.delivery_fee) || 0);
+
 function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop) {
   if (items.length === 0) return "Cart is empty.";
   const lines = items.map(
     (i) => `- ${i.qty} x ${i.name} @ ${rupees(i.price)} = ${rupees(i.price * i.qty)}${i.note ? ` (note: ${i.note})` : ""}`
   );
   const sub = cartTotal(items);
-  const fee = Number(shop.delivery_fee) || 0;
+  const fee = feeFor(shop, delivery);
+  const how = delivery.method === "pickup" ? "PICKUP from the shop (no address needed)" : delivery.method === "delivery" ? "HOME DELIVERY" : "NOT CHOSEN YET (ask: home delivery or pick up from shop)";
   return [
     ...lines,
     `Subtotal: ${rupees(sub)}`,
-    `Delivery: ${rupees(fee)}`,
+    delivery.method === "pickup" ? "Delivery: none (pickup)" : `Delivery: ${rupees(fee)}`,
     `TOTAL: ${rupees(sub + fee)}`,
-    `Delivery details: ${JSON.stringify(delivery)}`,
+    `How the customer gets it: ${how}`,
+    `Details: ${JSON.stringify({ name: delivery.name, address: delivery.address, date: delivery.date, notes: delivery.notes })}`,
   ].join("\n");
 }
 
@@ -183,9 +188,10 @@ const TOOLS: ToolDef[] = [
       parameters: {
         type: "object",
         properties: {
+          method: { type: "string", enum: ["delivery", "pickup"], description: "Home delivery, or pickup from the shop." },
           name: { type: "string" },
-          address: { type: "string" },
-          date: { type: "string", description: "Delivery date/time as the customer said it." },
+          address: { type: "string", description: "Only for home delivery." },
+          date: { type: "string", description: "Delivery date/time, or for pickup the date/time the customer will come, as they said it." },
           notes: { type: "string" },
         },
       },
@@ -281,13 +287,18 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
     case "set_delivery_details": {
       const delivery: Delivery = { ...cart.delivery };
       for (const k of ["name", "address", "date", "notes"] as const) if (args[k]) delivery[k] = String(args[k]);
+      if (args.method === "delivery" || args.method === "pickup") delivery.method = args.method;
       await saveCart(customer.id, { delivery });
       return "Saved.\n" + cartSummary(cart.items, delivery, shop);
     }
     case "place_order": {
       if (ctx.placed) return `Order #${ctx.placed.order_number} was already placed.`;
       if (cart.items.length === 0) return "Error: cart is empty.";
-      if (!cart.delivery.name || !cart.delivery.address) return "Error: ask for the customer's name and delivery address first.";
+      const pickup = cart.delivery.method === "pickup";
+      if (!cart.delivery.method && !cart.delivery.address) return "Error: first ask if they want home delivery or to pick up from the shop.";
+      if (!cart.delivery.name) return "Error: ask for the customer's name first.";
+      if (!pickup && !cart.delivery.address) return "Error: ask for the delivery address (with pincode) first.";
+      if (pickup && !cart.delivery.date) return "Error: ask what date and time they will come to the shop first.";
       // Re-price from the database so the total is always correct.
       const items: CartItem[] = [];
       for (const i of cart.items) {
@@ -303,7 +314,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
           return `Error: only ${left} left of ${i.name}. Tell the customer and offer that many or another option.`;
       }
       const subtotal = cartTotal(items);
-      const fee = Number(shop.delivery_fee) || 0;
+      const fee = feeFor(shop, cart.delivery);
       const { data: order, error } = await db()
         .from("orders")
         .insert({
@@ -338,7 +349,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       if (!customer.is_test) {
         await notifyOwner(
           shop,
-          `🛒 New order #${order.order_number} from ${cart.delivery.name} (+${customer.wa_number}) for ${rupees(order.total)}. Awaiting payment.`
+          `🛒 New order #${order.order_number} from ${cart.delivery.name} (+${customer.wa_number}) for ${rupees(order.total)}${pickup ? ` · 🏪 pickup ${cart.delivery.date ?? ""}` : ""}. Awaiting payment.`
         );
       }
       return `Order #${order.order_number} created and WAITING FOR PAYMENT (not confirmed yet). Total ${rupees(order.total)}. The payment details${
@@ -418,7 +429,10 @@ ${shop.offers ? `- Current offers (you may tell customers about them, but cart t
 HOW TO SELL:
 1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
 2. When the customer wants something, call add_to_cart. If the product has options, ask which one first. Never sell SOLD OUT items or more than "N left".
-3. Collect name, ${dw} address and preferred date/time, then call set_delivery_details.${asks}
+3. Ask if they want *home ${dw}* (fee ${rupees(Number(shop.delivery_fee) || 0)}) or *pick up from the shop* (no fee), unless view_cart shows it is already chosen.
+   - Home ${dw}: collect name, full address with pincode and preferred date/time.
+   - Pickup: collect name and the date/time they will come to the shop. Do NOT ask for an address.
+   Then call set_delivery_details (with method).${asks}
 4. Call view_cart and show the customer the exact summary and TOTAL from the tool. Ask them to confirm.
 5. Only after they confirm, call place_order. The order is confirmed ONLY after payment: never say "order placed" or "order confirmed" yourself.
 - If the customer says they have paid, thank them and say the shop will confirm after checking the payment. Never confirm a payment yourself.
@@ -477,16 +491,103 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
   return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
 }
 
-const CONFIRM_WORDS = /^\s*(yes|yess+|yeah|yep|ok|okay|confirm|confirmed|done|sure|place( the)? order|haan|haa|ha|ji|haan ji|ji haan|theek hai|thik hai|ok confirm|yes confirm|yes please)\s*[.!👍🙏✅]*\s*$/i;
+/** Items and all details for the chosen way (delivery: name + address, pickup: name + time) are in. */
+const readyToConfirm = (items: CartItem[], d: Delivery) =>
+  items.length > 0 && !!d.name && (d.method === "pickup" ? !!d.date : !!d.address);
+
+export const CONFIRM_BUTTON = "✅ Confirm order";
+const FULFIL = { delivery: "🛵 Home delivery", pickup: "🏪 Pick up from shop" } as const;
+const flat = (t: string) => t.replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
+function fulfilChoice(text: string): "delivery" | "pickup" | null {
+  const t = flat(text);
+  if (/^(home delivery|delivery|deliver|home|ghar|ghar pe|home delivery please)$/.test(t)) return "delivery";
+  if (/^(pick up from shop|pick up|pickup|self pickup|i will pick up|i will come|shop se lunga|store pickup)$/.test(t)) return "pickup";
+  return null;
+}
+
+/** Customer came from the shop page with a cart code: load the cart and ask delivery or pickup. No AI. */
+async function startCheckout(shop: Shop, customer: Customer, linkItems: LinkItem[]): Promise<{ reply: string; options: string[] }> {
+  await getCart(shop.id, customer.id); // makes sure the cart row exists
+  const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).limit(150);
+  const items: CartItem[] = [];
+  const gone: string[] = [];
+  for (const li of linkItems) {
+    const p = (products ?? []).find((x: Product) => x.id === li.product_id);
+    const left = p ? availableQty(p, li.variant) : 0;
+    const label = li.variant ? `${li.name} (${li.variant})` : li.name;
+    if (!p || left === 0) { gone.push(label); continue; }
+    const qty = left === null ? li.qty : Math.min(li.qty, left);
+    if (qty < li.qty) gone.push(`${label}: only ${qty} left`);
+    items.push({ product_id: p.id, name: label, price: priceFor(p, li.variant), qty, variant: li.variant ?? undefined });
+  }
+  await saveCart(customer.id, { items, delivery: {} });
+  if (!items.length) return { reply: "Sorry 🙏 everything in this cart has just sold out. Tap *See items in stock* to see what's available.", options: menuOptions(shop) };
+  const fee = Number(shop.delivery_fee) || 0;
+  const lines = items.map((i) => `• ${i.qty} x *${i.name}* - ${rupees(i.price * i.qty)}`);
+  const reply = [
+    "🛒 *Your order*",
+    ...lines,
+    "",
+    `Items total: *${rupees(cartTotal(items))}*`,
+    gone.length ? `\n⚠️ Changed because of stock: ${gone.join(", ")}` : "",
+    "",
+    "How would you like to get it?",
+    `🛵 *Home delivery*${fee ? ` (${rupees(fee)} delivery fee)` : " (free)"}`,
+    "🏪 *Pick up from shop* (no delivery fee)",
+  ].filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
+  return { reply, options: [FULFIL.delivery, FULFIL.pickup] };
+}
+
+/** Customer tapped Home delivery / Pick up: save it and ask for the right details. No AI. */
+async function chooseFulfilment(shop: Shop, customer: Customer, method: "delivery" | "pickup"): Promise<string | null> {
+  const cart = await getCart(shop.id, customer.id);
+  if (!cart.items.length) return null;
+  await saveCart(customer.id, { delivery: { ...cart.delivery, method } });
+  const total = cartTotal(cart.items) + (method === "pickup" ? 0 : Number(shop.delivery_fee) || 0);
+  if (method === "delivery")
+    return `Great, we'll deliver it 🛵 Total with delivery: *${rupees(total)}*\n\nPlease send in one message:\n1. Your name\n2. Full address with pincode\n3. Preferred delivery date and time`;
+  return [
+    `Great, you can pick it up from the shop 🏪 Total: *${rupees(total)}* (no delivery fee)`,
+    shop.hours ? `\n🕒 Shop hours: ${shop.hours}` : "",
+    shop.city ? `📍 ${shop.name}, ${shop.city}` : "",
+    "\nPlease send in one message:\n1. Your name\n2. Date and time you'll come to the shop",
+  ].filter(Boolean).join("\n");
+}
+
+/** Without AI: take the customer's message as their details (the shop sees it as written) and show the summary. */
+async function checkoutWithoutAi(shop: Shop, customer: Customer, text: string): Promise<string | null> {
+  const cart = await getCart(shop.id, customer.id);
+  const d = cart.delivery;
+  if (!cart.items.length || !d.method || readyToConfirm(cart.items, d) || text.trim().length < 6) return null;
+  const firstLine = text.split(/\n|,|\/\//)[0].replace(/^\s*(name\s*[-:]?\s*)/i, "").trim().slice(0, 60);
+  const delivery: Delivery = { ...d, name: d.name || firstLine || customer.name || "Customer" };
+  if (d.method === "pickup") delivery.date = text.trim();
+  else delivery.address = text.trim();
+  await saveCart(customer.id, { delivery });
+  const fee = feeFor(shop, delivery);
+  const sub = cartTotal(cart.items);
+  return [
+    "Thank you! Here's your order:",
+    ...cart.items.map((i) => `• ${i.qty} x *${i.name}* - ${rupees(i.price * i.qty)}`),
+    d.method === "pickup" ? "🏪 Pick up from shop" : `🛵 Home delivery: ${rupees(fee)}`,
+    `*Total: ${rupees(sub + fee)}*`,
+    "",
+    `${d.method === "pickup" ? "Pickup details" : "Delivery details"}: ${text.trim()}`,
+    "",
+    "Tap *Confirm order* to get the payment QR.",
+  ].join("\n");
+}
+
+const CONFIRM_WORDS = /^\s*(yes|confirm order|yess+|yeah|yep|ok|okay|confirm|confirmed|done|sure|place( the)? order|haan|haa|ha|ji|haan ji|ji haan|theek hai|thik hai|ok confirm|yes confirm|yes please)\s*[.!👍🙏✅]*\s*$/i;
 
 /**
  * "yes" right after the bot asked to confirm, with the items and address already saved:
  * place the order in code. Fast, and works even when every AI is rate limited.
  */
 async function quickConfirm(shop: Shop, customer: Customer, text: string): Promise<{ reply: string; photos: Photo[] } | null> {
-  if (!CONFIRM_WORDS.test(text)) return null;
+  if (!CONFIRM_WORDS.test(text.replace(/^[^\p{L}\p{N}]+/u, ""))) return null;
   const cart = await getCart(shop.id, customer.id);
-  if (!cart.items.length || !cart.delivery.name || !cart.delivery.address) return null;
+  if (!readyToConfirm(cart.items, cart.delivery)) return null;
   const { data: lastBot } = await db()
     .from("messages")
     .select("body")
@@ -550,7 +651,8 @@ export async function handleCustomerMessage(opts: {
   const newChat =
     !customer.last_message_at || Date.now() - new Date(customer.last_message_at).getTime() > 12 * 3600_000;
   // "🛒 Order JVS-48213" from the shop page: swap the code for the full cart so the bot (and the dashboard) see the items.
-  if (opts.text) opts = { ...opts, text: await expandCartCode(shop.id, opts.text) };
+  const link = opts.text ? await findCartLink(shop.id, opts.text) : null;
+  if (link) opts = { ...opts, text: cartLinkText(link) };
   const text = opts.text ?? "[customer sent a non-text message]";
 
   const { error } = await db()
@@ -581,8 +683,15 @@ export async function handleCustomerMessage(opts: {
   let options: string[] = [];
   let cta: Cta | undefined;
   let quick: { reply: string; photos: Photo[] } | null = null;
+  reply = "";
   const choice = opts.text ? matchMenu(opts.text) : null;
-  if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
+  const fulfil = opts.text && !link ? fulfilChoice(opts.text) : null;
+  let fulfilReply: string | null = null;
+  if (link) {
+    ({ reply, options } = await startCheckout(shop, customer, link.items));
+  } else if (fulfil && (fulfilReply = await chooseFulfilment(shop, customer, fulfil))) {
+    reply = fulfilReply;
+  } else if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
     ({ reply, photos } = await trackOrders(shop, customer));
     options = menuOptions(shop);
   } else if (choice) {
@@ -625,15 +734,28 @@ export async function handleCustomerMessage(opts: {
   } else {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
-      if (newChat || isGreeting(opts.text)) {
+      const after = await getCart(shop.id, customer.id);
+      if (readyToConfirm(after.items, after.delivery) && /confirm/i.test(reply)) {
+        // Summary shown and everything collected: one tap to confirm (placed in code, no AI).
+        options = [CONFIRM_BUTTON];
+      } else if (after.items.length && !after.delivery.method && !after.delivery.address && /pick ?up|delivery/i.test(reply)) {
+        options = [FULFIL.delivery, FULFIL.pickup];
+      } else if (newChat || isGreeting(opts.text)) {
         options = menuOptions(shop);
         reply += "\n\nTap an option below, or type *menu* any time to see them again.";
       }
     } catch (e) {
       console.error("[agent] failed:", e);
+      // AI is down but the customer is mid-checkout: keep the order moving without it.
+      const fb = await checkoutWithoutAi(shop, customer, opts.text).catch(() => null);
+      if (fb) {
+        reply = fb;
+        options = [CONFIRM_BUTTON];
+      } else {
       reply = "Sorry, I'm having trouble right now. The shop owner will reply to you soon.";
       // In Test the bot, show the owner why (real customers never see this).
       if (customer.is_test) reply += `\n\n⚠️ Test only, the reason: ${String((e as Error)?.message ?? e).slice(0, 400)}`;
+      }
     }
   }
 

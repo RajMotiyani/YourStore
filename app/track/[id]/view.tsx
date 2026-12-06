@@ -114,9 +114,9 @@ export function TrackView({
         </div>
 
         <div className="tr-card">
-          <h2 style={{ marginTop: 0 }}>Delivery</h2>
+          <h2 style={{ marginTop: 0 }}>{o.delivery?.method === "pickup" ? "🏪 Pickup from the shop" : "Delivery"}</h2>
           <p style={{ margin: "4px 0" }}><b>{o.delivery?.name}</b></p>
-          <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{o.delivery?.address}</p>
+          {o.delivery?.method !== "pickup" && <p style={{ margin: "4px 0", whiteSpace: "pre-wrap" }}>{o.delivery?.address}</p>}
           {(o.delivery?.date || o.delivery?.notes) && (
             <p className="muted" style={{ margin: "4px 0" }}>{[o.delivery?.date, o.delivery?.notes].filter(Boolean).join(" · ")}</p>
           )}

@@ -186,7 +186,13 @@ export function OrdersView({
 }
 
 function OrderCard({ o }: { o: OrderRow }) {
-  const next = NEXT[o.status];
+  const pickup = o.delivery?.method === "pickup";
+  const next =
+    pickup && o.status === "preparing"
+      ? { to: "out_for_delivery" as OrderStatus, label: "🏪 Ready for pickup", hint: "Tells the customer to come and collect it." }
+      : pickup && o.status === "out_for_delivery"
+        ? { to: "delivered" as OrderStatus, label: "🎉 Mark collected", hint: "Customer picked it up." }
+        : NEXT[o.status];
   const phone = o.customers?.is_test ? "" : o.customers?.wa_number ?? "";
   const name = o.delivery?.name || o.customers?.name || "Customer";
   return (
@@ -222,9 +228,9 @@ function OrderCard({ o }: { o: OrderRow }) {
         <li className="db-order-total"><span>Total</span><b>{rupees(o.total)}</b></li>
       </ul>
 
-      {(o.delivery?.address || o.delivery?.date || o.delivery?.notes) && (
+      {(o.delivery?.method === "pickup" || o.delivery?.address || o.delivery?.date || o.delivery?.notes) && (
         <div className="db-order-addr">
-          📍 {o.delivery?.address}
+          {o.delivery?.method === "pickup" ? <b>🏪 Pickup from shop</b> : <>📍 {o.delivery?.address}</>}
           {(o.delivery?.date || o.delivery?.notes) && <div className="muted">{[o.delivery?.date, o.delivery?.notes].filter(Boolean).join(" · ")}</div>}
         </div>
       )}

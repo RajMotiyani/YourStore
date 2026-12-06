@@ -103,6 +103,8 @@ export type CartItem = {
 };
 
 export type Delivery = {
+  /** "delivery" = home delivery, "pickup" = customer collects from the shop. Not set = not asked yet. */
+  method?: "delivery" | "pickup";
   name?: string;
   address?: string;
   date?: string;

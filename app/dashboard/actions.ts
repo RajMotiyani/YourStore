@@ -251,7 +251,13 @@ export async function setOrderStatus(form: FormData) {
   }
   if (order && status === "cancelled" && STOCK_TAKEN.includes(before.status)) await releaseItems(before.items ?? []);
 
-  const template = status === "paid" && order ? confirmationText(order) : CUSTOMER_UPDATE[status];
+  // Pickup orders: "ready for pickup" / "collected" instead of delivery wording.
+  const pickup = order?.delivery?.method === "pickup";
+  const PICKUP_UPDATE: Partial<Record<OrderStatus, string>> = {
+    out_for_delivery: "🏪 Your order #{n} is ready for pickup! Please collect it from the shop.\nTrack it: {track}",
+    delivered: "🎉 Order #{n} collected. Thank you for shopping with us! Reply anytime to order again.",
+  };
+  const template = status === "paid" && order ? confirmationText(order) : (pickup && PICKUP_UPDATE[status]) || CUSTOMER_UPDATE[status];
   if (order && template) {
     const text = template.replace("{n}", String(order.order_number)).replace("{track}", trackUrl(order));
     await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });
@@ -261,7 +267,7 @@ export async function setOrderStatus(form: FormData) {
           lastMessageAt: order.customers.last_message_at,
           fullText: text,
           orderNumber: order.order_number,
-          statusLine: STATUS_LINE[status] ?? status,
+          statusLine: (pickup && status === "out_for_delivery" ? "Your order is ready for pickup at the shop 🏪" : pickup && status === "delivered" ? "Your order has been collected 🎉" : STATUS_LINE[status]) ?? status,
           trackLink: trackUrl(order),
         });
       } catch (e) {

@@ -45,7 +45,14 @@ export async function sendWhatsAppMenu(
       messaging_product: "whatsapp",
       to,
       type: "interactive",
-      interactive: {
+      // Up to 3 short choices: tappable buttons right under the message. More: a "Menu" list.
+      interactive: options.length <= 3 && body.length <= 1024 && options.every((t) => [...t].length <= 20)
+        ? {
+            type: "button",
+            body: { text: body.slice(0, 1024) },
+            action: { buttons: options.map((t, i) => ({ type: "reply", reply: { id: `opt_${i}`, title: t } })) },
+          }
+        : {
         type: "list",
         body: { text: body.slice(0, 4096) },
         action: {
