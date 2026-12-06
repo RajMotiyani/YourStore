@@ -115,6 +115,22 @@ export async function takeStock(items: CartItem[]): Promise<{ ok: true } | { ok:
 /** Statuses where the order's items have left the stock. */
 export const STOCK_TAKEN = ["paid", "preparing", "out_for_delivery", "delivered"];
 
+/** Customer messages that mean "I've paid" (English and Hinglish). */
+const PAID_WORDS = /^\W*(i\s*(have\s*)?)?(paid|payment\s*(done|sent|kar\s*di(ya)?|ho\s*gay[ai])|done\s*payment|pay\s*(kar\s*diya|ho\s*gaya|done)|paise?\s*(bhej|de)\s*diye?|amount\s*(sent|transferred)|transferred|sent\s*(the\s*)?(money|payment))\W*$/i;
+
+/** The customer's latest order still waiting for payment, if any. */
+async function awaitingPayment(customerId: string) {
+  const { data } = await db()
+    .from("orders")
+    .select("order_number, total")
+    .eq("customer_id", customerId)
+    .eq("status", "awaiting_payment")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as { order_number: number; total: number } | null) ?? null;
+}
+
 export async function notifyOwner(shop: Shop, text: string) {
   const alertTo = shop.owner_whatsapp.replace(/\D/g, "");
   // A shop number can't message itself; with the WhatsApp Business app the owner already sees the chat.
@@ -683,6 +699,7 @@ export async function handleCustomerMessage(opts: {
   let options: string[] = [];
   let cta: Cta | undefined;
   let quick: { reply: string; photos: Photo[] } | null = null;
+  let paidOrder: { order_number: number; total: number } | null = null;
   reply = "";
   const choice = opts.text ? matchMenu(opts.text) : null;
   const fulfil = opts.text && !link ? fulfilChoice(opts.text) : null;
@@ -726,6 +743,14 @@ export async function handleCustomerMessage(opts: {
     } else {
       reply = "Sorry, I can only read text messages for now 🙏 Please type your question.";
     }
+  } else if (PAID_WORDS.test(opts.text) && (paidOrder = await awaitingPayment(customer.id))) {
+    // "Paid" / "payment done": tell the owner straight away, no AI needed.
+    reply = `Thank you! 🙏 We've noted your payment for order #${paidOrder.order_number} (${rupees(paidOrder.total)}). The shop will check it and confirm your order shortly.\n\nIf you have a payment screenshot, please send it here too.`;
+    if (!customer.is_test)
+      await notifyOwner(
+        shop,
+        `💰 Customer +${customer.wa_number} says they paid for order #${paidOrder.order_number} (${rupees(paidOrder.total)}). Check your UPI app, then mark it Paid in the dashboard to confirm the order.`
+      );
   } else if (/^\s*stop\s*$/i.test(opts.text)) {
     await db().from("customers").update({ opted_in: false }).eq("id", customer.id);
     reply = "You won't receive offers from us any more. You can still message us any time to order.";
