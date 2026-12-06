@@ -319,6 +319,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
       <p className="muted">
         One full photo is enough. For each other colour, take a close-up of the fabric (folded is fine) or pick the colour. We make the same photo in every colour.
         Shown to customers as a <b>colour preview</b> next to your fabric photo.
+        <br />Previews copy the colour, not the fabric&apos;s shine or texture. For your best-selling colours, a real photo looks better.
       </p>
 
       {!hasPhoto && <p className="cs-note warn">First choose the product&apos;s main photo above (the full suit).</p>}
