@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { availableQty, priceFor, rupees, type Product } from "@/lib/types";
-import { sendToTestChat } from "./actions";
+import { createCart, sendToTestChat } from "./actions";
 
 export type PublicShop = {
   id: string;
@@ -479,6 +479,26 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
     `Items total: ${rupees(subtotal)}`,
   ].join("\n");
   const waLink = shop.whatsapp ? `https://wa.me/${waNumber(shop.whatsapp)}?text=${encodeURIComponent(message)}` : "";
+  const [opening, setOpening] = useState(false);
+  // Save the cart and send a short code ("🛒 Order JVS-48213"): one tap on Send for the customer.
+  // If saving fails for any reason, fall back to the full list.
+  async function orderOnWhatsApp(e: React.MouseEvent) {
+    e.preventDefault();
+    if (opening) return;
+    setOpening(true);
+    let href = waLink;
+    try {
+      const r = await createCart(shop.id, cart.map((l) => ({ product_id: l.product_id, variant: l.variant, qty: l.qty })));
+      if (r) {
+        const short = `🛒 Order ${r.code}\n${r.count} ${r.count === 1 ? "item" : "items"} · ${rupees(r.total)}`;
+        href = `https://wa.me/${waNumber(shop.whatsapp)}?text=${encodeURIComponent(short)}`;
+      }
+    } catch {
+      // keep the full-list link
+    }
+    window.location.href = href;
+    setTimeout(() => setOpening(false), 3000);
+  }
 
   return (
     <div className="sf-overlay" onClick={onClose}>
@@ -524,14 +544,14 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
             {shop.demo ? (
               <p className="notice">This is a demo shop, so ordering is turned off. In a real shop, this button sends the cart on WhatsApp.</p>
             ) : waLink ? (
-              <a className="btn sf-wa" href={waLink}>
-                Order on WhatsApp
+              <a className="btn sf-wa" href={waLink} onClick={orderOnWhatsApp} aria-busy={opening}>
+                {opening ? "Opening WhatsApp…" : "Order on WhatsApp"}
               </a>
             ) : (
               <p className="muted">This shop hasn&apos;t added its WhatsApp number yet.</p>
             )}
             <p className="muted" style={{ marginTop: 8 }}>
-              This opens WhatsApp with your order typed in. Send it and the shop&apos;s assistant will take your address and payment.
+              This opens WhatsApp with your order code ready. Just tap Send, and the shop&apos;s assistant will take your address and payment.
             </p>
             {!shop.connected && !shop.demo && (
               <button

@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` `008_order_tracking.sql`, `009_theme.sql` and `010_welcome.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` `008_order_tracking.sql`, `009_theme.sql`, `010_welcome.sql` and `011_carts.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -273,3 +273,12 @@ Owner's phone needs: the WhatsApp Business app (not normal WhatsApp), updated to
 
 Meta may not let the business that owns the app connect *its own* number through this button. If that happens with your own shop, test with a friend's shop number first.
 Coexistence limits (from Meta): no WhatsApp groups or broadcast lists through the bot, and the WhatsApp Business app catalogue isn't used (the bot uses your shop page instead).
+
+## Order on WhatsApp: one tap
+
+When a customer taps **Order on WhatsApp** on the shop page, the cart is saved and WhatsApp opens with a short
+message like `🛒 Order JVS-48213`. The customer only taps Send (WhatsApp never lets a website send for them).
+The bot reads the full cart from the code and carries on: confirm, details, payment. Needs `supabase/011_carts.sql`
+run once; until then the old full-list message is used.
+
+"See items in stock" shows a generic banner for the kind of business (`public/banners/<type>.jpg`).

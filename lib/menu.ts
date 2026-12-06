@@ -73,9 +73,10 @@ export function stockInvite(shop: Shop, products: Product[]): { body: string; fo
   const cats = [...new Set(live.map((p) => p.category?.trim()).filter(Boolean))].slice(0, 3);
   const list = cats.length > 1 ? `${cats.slice(0, -1).join(", ")} & ${cats[cats.length - 1]}` : cats[0];
   const what = list ? `Shop our ${list}` : `${live.length} ${live.length === 1 ? "design" : "designs"} to choose from`;
-  const photo = live.find((p) => p.image_url)?.image_url ?? null;
-  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
-  const image = photo && (/^https?:\/\//.test(photo) ? photo : base && !base.includes("your-app") ? base + photo : null);
+  // A generic banner for the kind of business (public/banners), not a product photo.
+  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
+  const kind = ["bakery", "clothing", "grocery", "laundry", "restaurant"].includes(shop.business_type ?? "") ? shop.business_type : "other";
+  const image = base && !base.includes("your-app") ? `${base}/banners/${kind}.jpg` : null;
   return {
     body: `✨ *${shop.name}* collection is ready for you!\n\n🛍️ ${what}\n📸 Real photos, prices, colours and sizes\n🛒 Pick your favourites and order in a few taps`,
     footer: "Tap the button below to start shopping",

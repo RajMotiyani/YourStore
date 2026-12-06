@@ -1,6 +1,7 @@
 import "server-only";
 import { renderWelcome, welcomeExamples } from "./welcome";
 import { supabaseAdmin } from "./supabase/admin";
+import { expandCartCode } from "./cartCode";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
 import { orderOneLine, orderStatusText, trackUrl, type TrackedOrder } from "./tracking";
@@ -521,6 +522,8 @@ export async function handleCustomerMessage(opts: {
   // A new conversation = first message ever, or the first after 12 quiet hours.
   const newChat =
     !customer.last_message_at || Date.now() - new Date(customer.last_message_at).getTime() > 12 * 3600_000;
+  // "🛒 Order JVS-48213" from the shop page: swap the code for the full cart so the bot (and the dashboard) see the items.
+  if (opts.text) opts = { ...opts, text: await expandCartCode(shop.id, opts.text) };
   const text = opts.text ?? "[customer sent a non-text message]";
 
   const { error } = await db()
