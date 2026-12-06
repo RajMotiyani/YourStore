@@ -64,14 +64,14 @@ const PROVIDERS: ProviderDef[] = [
     keyEnv: "GEMINI_API_KEY",
     modelsEnv: "GEMINI_MODELS",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    defaultModels: ["gemini-3.8-flash", "gemini-3.8-flash-lite"],
+    defaultModels: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash-lite"],
   },
   {
     name: "groq",
     keyEnv: "GROQ_API_KEY",
     modelsEnv: "GROQ_MODELS",
     baseUrl: "https://api.groq.com/openai/v1",
-    defaultModels: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"], // each model has its own rate limit
+    defaultModels: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"], // each model has its own rate limit
   },
   {
     name: "cerebras",
@@ -99,18 +99,62 @@ const PROVIDERS: ProviderDef[] = [
 
 type Target = { provider: string; model: string; baseUrl: string; apiKey: string; headers: Record<string, string> };
 
-function targets(): Target[] {
+// ---- every free model each provider offers right now (asked from the provider, cached) ----
+// Providers add and retire models often. We ask their /models list and use every
+// chat model that fits, so when one is busy or out of its free quota the next one answers.
+const DISCOVER_TTL_MS = 6 * 3600_000;
+const discovered = new Map<string, { at: number; models: string[] }>();
+
+const PICK: Record<string, { keep: RegExp; skip: RegExp; rank: (id: string) => number }> = {
+  gemini: {
+    keep: /^(gemini-\d[\d.]*-flash(-lite)?(-preview)?(-\d{2}-\d{4}|-\d{2}-\d{2})?|gemma-\d[\w.-]*)$/,
+    skip: /image|tts|audio|live|embed|thinking|exp|native|robotics|computer|nano/,
+    // Best first: newest Flash, then Flash-Lite (higher free limits), then Gemma (highest limits).
+    rank: (id) => (id.startsWith("gemma") ? 300 : id.includes("lite") ? 200 : 100) - parseFloat(id.split("-")[1] || "0"),
+  },
+  groq: {
+    keep: /./,
+    skip: /whisper|guard|allam|tts|playai|orpheus|compound|distil|prompt|embed|vision|saba/,
+    rank: (id) => (/gpt-oss-120b/.test(id) ? 0 : /qwen|llama-3\.3|llama-4|kimi/.test(id) ? 10 : /gpt-oss-20b/.test(id) ? 20 : 30),
+  },
+};
+
+async function discoverModels(p: ProviderDef, apiKey: string): Promise<string[]> {
+  const pick = PICK[p.name];
+  if (!pick) return [];
+  const hit = discovered.get(p.name);
+  if (hit && Date.now() - hit.at < DISCOVER_TTL_MS) return hit.models;
+  try {
+    const res = await fetch(`${p.baseUrl}/models`, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(String(res.status));
+    const j = (await res.json()) as { data?: { id?: string }[] };
+    const ids = (j.data ?? [])
+      .map((m) => String(m.id ?? "").replace(/^models\//, ""))
+      .filter((id) => id && pick.keep.test(id) && !pick.skip.test(id))
+      .sort((a, b) => pick.rank(a) - pick.rank(b));
+    discovered.set(p.name, { at: Date.now(), models: ids });
+    return ids;
+  } catch (e) {
+    console.warn(`[ai] could not list ${p.name} models:`, (e as Error).message);
+    discovered.set(p.name, { at: Date.now() - DISCOVER_TTL_MS + 10 * 60_000, models: [] }); // retry in 10 min
+    return [];
+  }
+}
+
+async function targets(): Promise<Target[]> {
   const list: Target[] = [];
-  for (const p of PROVIDERS) {
-    const apiKey = process.env[p.keyEnv];
-    if (!apiKey) continue;
+  const keyed = PROVIDERS.filter((p) => process.env[p.keyEnv]);
+  const found = await Promise.all(keyed.map((p) => discoverModels(p, process.env[p.keyEnv]!)));
+  keyed.forEach((p, i) => {
+    const apiKey = process.env[p.keyEnv]!;
     // Old single-model setting (GEMINI_MODEL / GROQ_MODEL) still works and goes first.
     const legacy = process.env[p.keyEnv.replace("_API_KEY", "_MODEL")];
     const fromEnv = process.env[p.modelsEnv]?.split(",").map((m) => m.trim()).filter(Boolean);
-    const models = [...new Set([...(legacy ? [legacy] : []), ...(fromEnv?.length ? fromEnv : p.defaultModels)])];
+    // Your list (or our defaults) first, then every other free model the provider offers today.
+    const models = [...new Set([...(legacy ? [legacy] : []), ...(fromEnv?.length ? fromEnv : p.defaultModels), ...found[i]])];
     for (const model of models)
       list.push({ provider: p.name, model, baseUrl: p.baseUrl, apiKey, headers: p.extraHeaders ?? {} });
-  }
+  });
   if (list.length === 0) throw new Error("No AI key set. Add at least GEMINI_API_KEY or GROQ_API_KEY to .env.local.");
   return list;
 }
@@ -128,15 +172,17 @@ function retryAfterMs(res: Response | null, body: string): number | null {
   return null;
 }
 
-function coolDown(t: Target, status: number, waitMs: number | null = null) {
+function coolDown(t: Target, status: number, waitMs: number | null = null, body = "") {
   let ms: number;
-  if (status === 404 || status === 400) ms = 30 * 60_000; // retired model / unsupported request
+  // Out of today's free quota: don't keep trying this model for a while.
+  if (status === 429 && /per ?day|PerDay|RPD|TPD|daily/i.test(body)) ms = 60 * 60_000;
+  else if (status === 404 || status === 400) ms = 30 * 60_000; // retired model / unsupported request
   else if (status === 401 || status === 403) ms = 10 * 60_000; // bad key
   else ms = Math.min(waitMs ?? 20_000, 60_000); // busy: what the provider asked, max 1 min
   coolUntil.set(keyOf(t), Date.now() + ms);
 }
 
-const TIMEOUT_MS = 25_000;
+const TIMEOUT_MS = 12_000; // a slow model is skipped quickly; the next one usually answers in 1-3s
 const MAX_WAIT_MS = 8_000; // if everything is busy, wait at most this long for the first one to free up
 
 type Attempt = { ok: true; content: string | null; tool_calls: ToolCall[]; model: string } | { ok: false; error: string };
@@ -152,7 +198,7 @@ async function tryTarget(t: Target, messages: ChatMessage[], tools: ToolDef[]): 
     });
     if (!res.ok) {
       const body = await res.text();
-      coolDown(t, res.status, retryAfterMs(res, body));
+      coolDown(t, res.status, retryAfterMs(res, body), body);
       return { ok: false, error: `${res.status}: ${body.slice(0, 200)}` };
     }
     const data = await res.json();
@@ -178,8 +224,9 @@ async function tryTarget(t: Target, messages: ChatMessage[], tools: ToolDef[]): 
 }
 
 export async function chat(messages: ChatMessage[], tools: ToolDef[]) {
-  const all = targets();
+  const all = await targets();
   const errors: string[] = [];
+  const started = Date.now();
 
   // Up to 3 passes over the ready models, waiting briefly in between if all are busy.
   for (let pass = 0, waits = 0; pass < 3 && waits < 3; ) {
@@ -198,6 +245,7 @@ export async function chat(messages: ChatMessage[], tools: ToolDef[]) {
     pass++;
 
     for (const t of ready) {
+      if (Date.now() - started > 30_000) break; // keep the whole reply well inside Vercel's time limit
       const r = await tryTarget(t, messages, tools);
       if (r.ok) {
         if (errors.length) console.warn(`[ai] answered by ${r.model} after: ${errors.join(" | ")}`);
