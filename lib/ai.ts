@@ -71,14 +71,14 @@ const PROVIDERS: ProviderDef[] = [
     keyEnv: "GROQ_API_KEY",
     modelsEnv: "GROQ_MODELS",
     baseUrl: "https://api.groq.com/openai/v1",
-    defaultModels: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"],
+    defaultModels: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"], // each model has its own rate limit
   },
   {
     name: "cerebras",
     keyEnv: "CEREBRAS_API_KEY",
     modelsEnv: "CEREBRAS_MODELS",
     baseUrl: "https://api.cerebras.ai/v1",
-    defaultModels: ["gpt-oss-120b", "llama-3.3-70b"],
+    defaultModels: ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507"],
   },
   {
     name: "mistral",
