@@ -186,9 +186,8 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         return null;
       } else {
         setMask(m);
-        draw(c, m);
         markSame(c, m);
-        setStatus("The blue area will get the new colours. Not right? Tap on the garment to select it instead.");
+        setStatus("Found the clothes ✓ If the colour photos change the wrong part, tap on the garment in the photo.");
         return m;
       }
     } catch (e) {
@@ -224,9 +223,8 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         return;
       }
       setMask(m);
-      draw(c, m);
       markSame(c, m);
-      setStatus("The blue area will get the new colours. Tap again somewhere else if it's not right.");
+      setStatus("Selected ✓ Now tap 🪄 Make colour photos.");
     } catch (err) {
       setStatus(`Couldn't select it: ${(err as Error).message}`);
     } finally {
@@ -330,7 +328,6 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         <span className="muted">or tap on the garment in the photo</span>
       </div>
       <canvas ref={view} className="cs-view" onClick={tapAt} />
-      {mask && <p className="muted cs-note">The blue tint only shows which part will change. Your main photo stays as it is.</p>}
 
       <div className="cs-step"><b>2.</b> Your colours</div>
       {!colours.length && <p className="muted">Type your colours in the table above (for example Blue, Green, Red) and they appear here.</p>}
