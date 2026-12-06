@@ -214,6 +214,12 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
       body.close?.();
       m = m.map((v, i) => v * (1 - Math.max(skin[0][i], skin[1][i], skin[2][i])));
       m = mainColourOnly(c, m, { x, y });
+      const cover = m.reduce((t, v) => t + (v > 0.5 ? 1 : 0), 0) / m.length;
+      if (cover < 0.03) {
+        // A tap on a small badge, button or logo: keep what was selected before.
+        setStatus("That tap picked only a small spot, not the clothes. Tap in the middle of the suit, or use ✨ Find the clothes.");
+        return;
+      }
       setMask(m);
       draw(c, m);
       markSame(c, m);
@@ -229,7 +235,6 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
   function markSame(c: HTMLCanvasElement, m: Float32Array) {
     const got = maskColour(c, m);
     setColours((cs) => {
-      if (cs.some((x) => x.same)) return cs;
       // Clothes in a photo are often in shade, so compare the hue more than how light it is.
       const gC = Math.hypot(got[1], got[2]), gH = Math.atan2(got[2], got[1]);
       const d = cs.map((x) => {
@@ -244,7 +249,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         return score;
       });
       const best = d.indexOf(Math.min(...d));
-      return cs.map((x, k) => ({ ...x, same: k === best && d[best] < 18 }));
+      return cs.map((x, k) => ({ ...x, same: k === best && d[best] < 18, result: undefined }));
     });
   }
 
