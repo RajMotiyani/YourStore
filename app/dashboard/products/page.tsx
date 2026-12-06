@@ -2,10 +2,12 @@ import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
 import { businessType } from "@/lib/businessTypes";
 import { ColourStudio } from "./colour-studio";
+import { AddOptionRow } from "./add-row";
 import { adjustShopStock, deleteProduct, importProducts, saveProduct, toggleStock } from "../actions";
 import { availableQty, rupees, stockLabel, type Product, type Variant } from "@/lib/types";
 
-const BLANK_ROWS = 3;
+const BLANK_ROWS = 3; // empty rows shown at first
+const MORE_ROWS = 20; // extra rows that "+ Add another" reveals one by one
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const { edit } = await searchParams;
@@ -17,7 +19,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const showOptStock = bt.optionsHaveStock || (editing?.variants ?? []).some((v) => v.stock !== null);
   const showOptPrice = bt.optionsHavePrice || (editing?.variants ?? []).some((v) => v.price !== null && v.price !== undefined);
-  const rows: (Variant | null)[] = [...(editing?.variants ?? []), ...Array(BLANK_ROWS).fill(null)];
+  const rows: (Variant | null)[] = [...(editing?.variants ?? []), ...Array(BLANK_ROWS + MORE_ROWS).fill(null)];
+  const shownRows = (editing?.variants.length ?? 0) + BLANK_ROWS;
+  const colourShop = /colou?r/i.test(bt.optionsLabel);
   const word = bt.itemWord.toLowerCase();
 
   return (
@@ -75,16 +79,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <th>Name</th>
                 {showOptStock && <th>Stock (empty = unlimited)</th>}
                 {showOptPrice && <th>Price ₹ (empty = main price)</th>}
-                {editing && <th>Photo</th>}
+                <th>Photo</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((v, n) => {
                 const ex = bt.optionExamples[n - (editing?.variants.length ?? 0)];
                 return (
-                  <tr key={n}>
+                  <tr key={n} hidden={n >= shownRows} data-more={n >= shownRows ? "" : undefined}>
                     <td>
-                      <input name={`opt_name_${n}`} defaultValue={v?.name ?? ""} placeholder={!v && ex ? `e.g. ${ex.name}` : ""} />
+                      <input name={`opt_name_${n}`} style={{ minWidth: 120 }} defaultValue={v?.name ?? ""} placeholder={!v && ex ? `e.g. ${ex.name}` : ""} />
                       <input type="hidden" name={`opt_old_${n}`} value={v?.name ?? ""} />
                     </td>
                     {showOptStock && (
@@ -93,7 +97,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     {showOptPrice && (
                       <td><input name={`opt_price_${n}`} type="number" min="0" step="0.01" defaultValue={v?.price ?? ""} placeholder={!v && ex?.price ? ex.price : ""} /></td>
                     )}
-                    {editing && (
+                    {(
                       <td>
                         <div className="row" style={{ flexWrap: "nowrap" }}>
                           {v?.image_url && <img src={v.image_url} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}
@@ -110,16 +114,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
           </div>
-          {editing?.image_url && (editing.variants ?? []).length > 0 && (
-            <ColourStudio
-              mainImage={editing.image_url}
-              options={editing.variants.map((v, n) => ({ n, name: v.name, hasPhoto: !!v.image_url }))}
-            />
-          )}
-          <div className="muted" style={{ marginTop: 4 }}>
-            Need more rows? Save, then click Edit: {BLANK_ROWS} new empty rows appear each time.
-            {!editing && " Photos for each option can be added after saving."}
-          </div>
+          <AddOptionRow label={colourShop ? "+ Add another colour / size" : "+ Add another row"} />
+          {colourShop && <ColourStudio mainImage={editing?.image_url || undefined} />}
         </div>
 
         <div className="row">

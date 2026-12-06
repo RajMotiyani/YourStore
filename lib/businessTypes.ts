@@ -83,7 +83,7 @@ export const BUSINESS_TYPES: Record<BusinessTypeId, BusinessType> = {
     itemWord: "Product",
     stockHint: "Used only if the product has no colours or sizes below.",
     optionsLabel: "Colours / sizes",
-    optionsHelp: "One row per colour or size, with how many you have. Leave stock empty for unlimited. Add a photo for each colour after saving.",
+    optionsHelp: "One row per colour or size, with how many you have. Leave stock empty for unlimited. Add a photo for each colour, or make them all from one photo below.",
     optionExamples: [
       { name: "Red - M", stock: "2" },
       { name: "Red - L", stock: "1" },

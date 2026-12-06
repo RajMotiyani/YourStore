@@ -66,6 +66,16 @@ export function fabricStats(c: HTMLCanvasElement) {
   return { lab, hex: rgbToHex(...labToRgb(...lab)), kind };
 }
 
+/** Middle colour of the selected clothing. */
+export function maskColour(c: HTMLCanvasElement, m: Float32Array): Lab {
+  const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  const labs: Lab[] = [];
+  for (let i = 0; i < m.length; i += 7) if (m[i] > 0.5) labs.push(rgbToLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]));
+  if (!labs.length) return [50, 0, 0];
+  const med = (k: 0 | 1 | 2) => labs.map((l) => l[k]).sort((p, q) => p - q)[Math.floor(labs.length / 2)];
+  return [med(0), med(1), med(2)];
+}
+
 export type FabricKind = "plain" | "textured" | "printed" | "embroidered";
 
 /** Blur a 0..1 mask a little so the new colour blends at the edges. */
