@@ -356,7 +356,19 @@ function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClos
         </button>
         <div className="sf-modal-grid">
           <div>
-            <div className="sf-big">{img ? <img src={img} alt={p.name} /> : <span className="sf-noimg">{p.name.slice(0, 1)}</span>}</div>
+            <div className="sf-big" style={{ position: "relative" }}>
+              {img ? <img src={img} alt={p.name} /> : <span className="sf-noimg">{p.name.slice(0, 1)}</span>}
+              {(() => {
+                // Photos made with "Make colour photos": say so, and show the real fabric.
+                const pv = variants.find((v) => v.preview && v.image_url === img);
+                return pv ? (
+                  <span className="sf-preview" title="This photo shows the colour. The fabric close-up is the real fabric.">
+                    {pv.swatch_url && <img src={pv.swatch_url} alt="Real fabric" />}
+                    Colour preview{pv.swatch_url ? " · real fabric" : ""}
+                  </span>
+                ) : null;
+              })()}
+            </div>
             {images.length > 1 && (
               <div className="sf-thumbs">
                 {images.map((u) => (

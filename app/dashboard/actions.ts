@@ -115,14 +115,25 @@ export async function saveProduct(form: FormData) {
     if (!name || variants.some((v) => v.name.toLowerCase() === name.toLowerCase())) continue;
     const old = oldVariants.find((v) => v.name === (str(form, `opt_old_${n}`) || name));
     let image_url = old?.image_url ?? "";
+    let preview = old?.preview ?? false;
+    let swatch_url = old?.swatch_url ?? "";
     const vPhoto = form.get(`opt_photo_${n}`);
-    if (vPhoto instanceof File && vPhoto.size > 0) image_url = await uploadPhoto(supabase, user.id, vPhoto);
+    if (vPhoto instanceof File && vPhoto.size > 0) {
+      image_url = await uploadPhoto(supabase, user.id, vPhoto);
+      // A photo from "Make colour photos" is a colour preview; a real photo replaces the preview.
+      preview = str(form, `opt_preview_${n}`) === "1";
+      if (!preview) swatch_url = "";
+    }
+    const swatch = form.get(`opt_swatch_${n}`);
+    if (swatch instanceof File && swatch.size > 0) swatch_url = await uploadPhoto(supabase, user.id, swatch);
     const stock = num(str(form, `opt_stock_${n}`));
     variants.push({
       name,
       stock: stock === null ? null : Math.floor(stock),
       price: num(str(form, `opt_price_${n}`)),
       image_url,
+      ...(preview ? { preview: true } : {}),
+      ...(swatch_url ? { swatch_url } : {}),
     });
   }
   row.variants = variants;

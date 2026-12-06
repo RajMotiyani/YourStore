@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
 import { businessType } from "@/lib/businessTypes";
+import { ColourStudio } from "./colour-studio";
 import { adjustShopStock, deleteProduct, importProducts, saveProduct, toggleStock } from "../actions";
 import { availableQty, rupees, stockLabel, type Product, type Variant } from "@/lib/types";
 
@@ -97,6 +98,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                         <div className="row" style={{ flexWrap: "nowrap" }}>
                           {v?.image_url && <img src={v.image_url} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}
                           <input name={`opt_photo_${n}`} type="file" accept="image/*" style={{ width: "auto" }} />
+                          <input type="hidden" name={`opt_preview_${n}`} defaultValue="" />
+                          <input type="file" name={`opt_swatch_${n}`} accept="image/*" hidden />
+                          {v?.preview && <span className="pill" title="Made with Make colour photos">preview</span>}
                         </div>
                       </td>
                     )}
@@ -106,6 +110,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </tbody>
           </table>
           </div>
+          {editing?.image_url && (editing.variants ?? []).length > 0 && (
+            <ColourStudio
+              mainImage={editing.image_url}
+              options={editing.variants.map((v, n) => ({ n, name: v.name, hasPhoto: !!v.image_url }))}
+            />
+          )}
           <div className="muted" style={{ marginTop: 4 }}>
             Need more rows? Save, then click Edit: {BLANK_ROWS} new empty rows appear each time.
             {!editing && " Photos for each option can be added after saving."}

@@ -41,7 +41,16 @@ export type Product = {
 };
 
 /** A colour/size option. stock null = unlimited. */
-export type Variant = { name: string; stock: number | null; price?: number | null; image_url?: string };
+export type Variant = {
+  name: string;
+  stock: number | null;
+  price?: number | null;
+  image_url?: string;
+  /** The photo was made by "Make colour photos" (shown as a colour preview). */
+  preview?: boolean;
+  /** Close-up of the real fabric, shown next to a colour preview. */
+  swatch_url?: string;
+};
 
 const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
