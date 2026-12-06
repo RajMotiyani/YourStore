@@ -26,6 +26,16 @@ export function labToRgb(L: number, a: number, b: number): [number, number, numb
   return [linToSrgb(R), linToSrgb(G), linToSrgb(B)];
 }
 
+/** Whether a Lab colour can be shown on a normal screen. */
+function inGamut(L: number, a: number, b: number) {
+  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+  const X = fi(fx) * 0.95047, Y = fi(fy), Z = fi(fz) * 1.08883;
+  const R = 3.2406 * X - 1.5372 * Y - 0.4986 * Z;
+  const G = -0.9689 * X + 1.8758 * Y + 0.0415 * Z;
+  const B = 0.0557 * X - 0.204 * Y + 1.057 * Z;
+  return R > -0.002 && G > -0.002 && B > -0.002 && R < 1.002 && G < 1.002 && B < 1.002;
+}
+
 export const hexToRgb = (hex: string): [number, number, number] => {
   const n = parseInt(hex.replace("#", ""), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -152,26 +162,21 @@ export function recolor(src: HTMLCanvasElement, mask: Float32Array, target: Lab)
   }
   const mL = n ? sumL / n : 50, mA = n ? sumA / n : 0, mB = n ? sumB / n : 0;
   // Dark fabrics have squashed shadows; stretch them a bit when going lighter, and the other way round.
-  // Kept near 1 when going lighter: stretching dark shadows makes the cloth look shiny, like plastic.
-  const gain = Math.max(0.6, Math.min(1.05, (target[0] + 8) / (mL + 8)));
-  // A fabric close-up is usually lit better than a worn suit, so aim slightly darker.
-  const tL = target[0] * 0.94;
+  // Keep the folds and shadows at the same strength; only move the colour to the fabric's.
+  const gain = Math.max(0.7, Math.min(1.1, (target[0] + 10) / (mL + 10)));
+  const tL = target[0];
   for (let i = 0; i < w * h; i++) {
     const m = mask[i];
     if (m <= 0.01) continue;
     const L = labs[i * 3], a = labs[i * 3 + 1], b = labs[i * 3 + 2];
     const nL = Math.max(0, Math.min(100, tL + (L - mL) * gain));
-    // Shadows carry less colour; highlights turn paler, not brighter (that is what looks like glowing).
-    const up = nL - tL;
-    const sat = up > 0 ? Math.max(0.6, 1 - up / 40) : Math.max(0.55, (nL + 6) / (tL + 6));
-    let na = target[1] * sat + (a - mA) * 0.2;
-    let nb = target[2] * sat + (b - mB) * 0.2;
-    // Pull back colours a screen can't show (they clip into neon).
-    let [r, g, bb] = labToRgb(nL, na, nb);
-    for (let k = 0; k < 6 && (Math.max(r, g, bb) >= 255 || Math.min(r, g, bb) <= 0); k++) {
-      na *= 0.85; nb *= 0.85;
-      [r, g, bb] = labToRgb(nL, na, nb);
-    }
+    // Deep shadows carry a little less colour; everywhere else the fabric's own colour, at full strength.
+    const sat = nL < tL ? Math.max(0.8, (nL + 15) / (tL + 15)) : 1;
+    let na = target[1] * sat + (a - mA) * 0.15;
+    let nb = target[2] * sat + (b - mB) * 0.15;
+    // Only where a screen can't show the colour, pull it back a little at a time.
+    for (let k = 0; k < 12 && !inGamut(nL, na, nb); k++) { na *= 0.95; nb *= 0.95; }
+    const [r, g, bb] = labToRgb(nL, na, nb);
     d[i * 4] = Math.round(d[i * 4] * (1 - m) + r * m);
     d[i * 4 + 1] = Math.round(d[i * 4 + 1] * (1 - m) + g * m);
     d[i * 4 + 2] = Math.round(d[i * 4 + 2] * (1 - m) + bb * m);
