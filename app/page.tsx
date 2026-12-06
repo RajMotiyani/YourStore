@@ -1,13 +1,7 @@
 import Link from "next/link";
 import { DEMO_SHOPS } from "@/lib/demo";
 import { businessType } from "@/lib/businessTypes";
-
-const NIGHT = [
-  { time: "10:30 PM", icon: "🔒", title: "You pull the shutter down", text: "Shop closed, lights off, you go home to your family." },
-  { time: "11:47 PM", icon: "👗", title: "A wedding suit is ordered", text: "DukaanBot answers in Hinglish, checks the colour, size and address." },
-  { time: "2:14 AM", icon: "💸", title: "₹1,598 paid by UPI", text: "The payment link went out on its own. The money is in your account." },
-  { time: "7:00 AM", icon: "☀️", title: "You wake up to orders", text: "Every order is waiting in your dashboard, with the address and phone number." },
-];
+import ShopNights from "./shop-nights";
 
 const STEPS = [
   { n: "1", title: "Add your products", text: "Click photos on your phone. DukaanBot fills in names, colours and sizes for you." },
@@ -111,41 +105,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ---------- For every kind of shop ---------- */}
-      <section className="lp-strip">
-        <div className="lp-in">
-          <p>Made for the shops on your street</p>
-          <div className="lp-strip-row">
-            <span>👗 Boutiques and clothing</span>
-            <span>🛒 Kirana stores</span>
-            <span>🧁 Bakeries</span>
-            <span>🍛 Tiffin and restaurants</span>
-            <span>👔 Laundries</span>
-            <span>🏪 Any local shop</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- While you sleep ---------- */}
-      <section className="lp-sec lp-night">
-        <div className="lp-in">
-          <div className="lp-head">
-            <span className="lp-kicker">A night with DukaanBot</span>
-            <h2>While you rest, your shop keeps selling</h2>
-            <p>Customers don&apos;t only shop between 10 and 9. Now you don&apos;t lose them when you close.</p>
-          </div>
-          <ol className="lp-timeline">
-            {NIGHT.map((n) => (
-              <li key={n.time}>
-                <span className="lp-time">{n.time}</span>
-                <span className="lp-ticon" aria-hidden>{n.icon}</span>
-                <b>{n.title}</b>
-                <p>{n.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <ShopNights />
 
       {/* ---------- How it works ---------- */}
       <section className="lp-sec" id="how">
