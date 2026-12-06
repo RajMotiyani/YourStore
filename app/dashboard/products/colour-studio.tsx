@@ -247,12 +247,13 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         if ((gC > 3) !== (C > 8)) score += 20; // one is a real colour, the other black/grey/white
         else if (gC > 3) {
           const dh = Math.abs(Math.atan2(b, a) - gH);
-          score += (Math.min(dh, 2 * Math.PI - dh) * 180) / Math.PI / 3;
+          const deg = (Math.min(dh, 2 * Math.PI - dh) * 180) / Math.PI;
+          score += deg > 15 ? 30 : deg / 3; // red and brown are close in hue: be strict
         }
         return score;
       });
       const best = d.indexOf(Math.min(...d));
-      return cs.map((x, k) => ({ ...x, same: k === best && d[best] < 18, result: undefined }));
+      return cs.map((x, k) => ({ ...x, same: k === best && d[best] < 12, result: undefined }));
     });
   }
 
@@ -329,6 +330,7 @@ export function ColourStudio({ mainImage }: { mainImage?: string }) {
         <span className="muted">or tap on the garment in the photo</span>
       </div>
       <canvas ref={view} className="cs-view" onClick={tapAt} />
+      {mask && <p className="muted cs-note">The blue tint only shows which part will change. Your main photo stays as it is.</p>}
 
       <div className="cs-step"><b>2.</b> Your colours</div>
       {!colours.length && <p className="muted">Type your colours in the table above (for example Blue, Green, Red) and they appear here.</p>}

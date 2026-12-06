@@ -152,17 +152,26 @@ export function recolor(src: HTMLCanvasElement, mask: Float32Array, target: Lab)
   }
   const mL = n ? sumL / n : 50, mA = n ? sumA / n : 0, mB = n ? sumB / n : 0;
   // Dark fabrics have squashed shadows; stretch them a bit when going lighter, and the other way round.
-  const gain = Math.max(0.5, Math.min(1.3, (target[0] + 8) / (mL + 8)));
+  // Kept near 1 when going lighter: stretching dark shadows makes the cloth look shiny, like plastic.
+  const gain = Math.max(0.6, Math.min(1.05, (target[0] + 8) / (mL + 8)));
+  // A fabric close-up is usually lit better than a worn suit, so aim slightly darker.
+  const tL = target[0] * 0.94;
   for (let i = 0; i < w * h; i++) {
     const m = mask[i];
     if (m <= 0.01) continue;
     const L = labs[i * 3], a = labs[i * 3 + 1], b = labs[i * 3 + 2];
-    const nL = Math.max(0, Math.min(100, target[0] + (L - mL) * gain));
-    // Shadows carry less colour, highlights a bit more: looks like real cloth.
-    const sat = Math.max(0.55, Math.min(1.05, (nL + 6) / (target[0] + 6)));
-    const na = target[1] * sat + (a - mA) * 0.2;
-    const nb = target[2] * sat + (b - mB) * 0.2;
-    const [r, g, bb] = labToRgb(nL, na, nb);
+    const nL = Math.max(0, Math.min(100, tL + (L - mL) * gain));
+    // Shadows carry less colour; highlights turn paler, not brighter (that is what looks like glowing).
+    const up = nL - tL;
+    const sat = up > 0 ? Math.max(0.6, 1 - up / 40) : Math.max(0.55, (nL + 6) / (tL + 6));
+    let na = target[1] * sat + (a - mA) * 0.2;
+    let nb = target[2] * sat + (b - mB) * 0.2;
+    // Pull back colours a screen can't show (they clip into neon).
+    let [r, g, bb] = labToRgb(nL, na, nb);
+    for (let k = 0; k < 6 && (Math.max(r, g, bb) >= 255 || Math.min(r, g, bb) <= 0); k++) {
+      na *= 0.85; nb *= 0.85;
+      [r, g, bb] = labToRgb(nL, na, nb);
+    }
     d[i * 4] = Math.round(d[i * 4] * (1 - m) + r * m);
     d[i * 4 + 1] = Math.round(d[i * 4 + 1] * (1 - m) + g * m);
     d[i * 4 + 2] = Math.round(d[i * 4 + 2] * (1 - m) + bb * m);
