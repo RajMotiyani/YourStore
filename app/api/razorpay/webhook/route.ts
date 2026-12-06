@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { confirmationText, verifyRazorpaySignature } from "@/lib/payments";
-import { sendWhatsAppText } from "@/lib/whatsapp";
+import { sendOrderUpdate } from "@/lib/whatsapp";
+import { trackUrl } from "@/lib/tracking";
 import { notifyOwner, takeStock } from "@/lib/agent";
 import { rupees } from "@/lib/types";
 
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     .update({ status: "paid", paid_at: new Date().toISOString() })
     .eq("id", orderId)
     .eq("status", "awaiting_payment")
-    .select("*, customers(wa_number, name, is_test), shops(*)")
+    .select("*, customers(wa_number, name, is_test, last_message_at), shops(*)")
     .maybeSingle();
   if (!order) return NextResponse.json({ ok: true, note: "already handled" });
 
@@ -43,7 +44,13 @@ export async function POST(req: Request) {
   const thanks = confirmationText(order);
   if (!customer.is_test) {
     try {
-      await sendWhatsAppText(shop, customer.wa_number, thanks);
+      await sendOrderUpdate(shop, customer.wa_number, {
+        lastMessageAt: customer.last_message_at,
+        fullText: thanks,
+        orderNumber: order.order_number,
+        statusLine: "Payment received, your order is confirmed ✅",
+        trackLink: trackUrl(order),
+      });
     } catch (e) {
       console.warn("[razorpay] customer notify failed", e);
     }

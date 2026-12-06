@@ -2,11 +2,26 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
-import { sendWhatsAppText } from "@/lib/whatsapp";
+import { sendWhatsAppText, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
+
+/** Show a yellow note on the Orders page (a thrown error would show a blank error page in production). */
+function warnOwner(msg: string): never {
+  redirect(`/dashboard?warn=${encodeURIComponent(msg.slice(0, 600))}`);
+}
+
+/** Plain-language reason for a failed customer update. */
+function templateHint(msg: string) {
+  if (/132001|template name does not exist|does not exist in/i.test(msg))
+    return `Their last message was over 24 hours ago, so WhatsApp needs the approved "${ORDER_UPDATE_TEMPLATE}" template. Create it in WhatsApp Manager (see README: Order updates after 24 hours).`;
+  if (/132000|132012|parameter/i.test(msg))
+    return `The "${ORDER_UPDATE_TEMPLATE}" template must have exactly 3 variables: {{1}} order number, {{2}} status, {{3}} tracking link.`;
+  if (/131047|re-engagement/i.test(msg)) return "Their last message was over 24 hours ago.";
+  return msg.slice(0, 200);
+}
 import { confirmationText } from "@/lib/payments";
 import { trackUrl } from "@/lib/tracking";
 import { getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
-import { ORDER_STATUSES, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
+import { ORDER_STATUSES, STATUS_LABEL, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -163,6 +178,15 @@ const CUSTOMER_UPDATE: Partial<Record<OrderStatus, string>> = {
   cancelled: "Your order #{n} has been cancelled. Message us if you have any questions.",
 };
 
+/** Short one-line status for the WhatsApp template (used when the customer's last message was over 24h ago). */
+const STATUS_LINE: Partial<Record<OrderStatus, string>> = {
+  paid: "Payment received, your order is confirmed ✅",
+  preparing: "Your order is being prepared 📦",
+  out_for_delivery: "Your order is out for delivery 🛵",
+  delivered: "Your order has been delivered 🎉",
+  cancelled: "Your order has been cancelled. Message us if you have any questions",
+};
+
 export async function setOrderStatus(form: FormData) {
   const { supabase, shop } = await getOwnerShop();
   const status = str(form, "status") as OrderStatus;
@@ -170,20 +194,21 @@ export async function setOrderStatus(form: FormData) {
   const { data: before } = await supabase.from("orders").select("*").eq("id", str(form, "id")).single();
   if (!before) throw new Error("Order not found");
   if (before.status === status) return;
-  if (before.status === "cancelled") throw new Error("A cancelled order can't be reopened. Ask the customer to order again.");
+  if (before.status === "cancelled") warnOwner("A cancelled order can't be reopened. Ask the customer to order again.");
   if (status === "awaiting_payment" && STOCK_TAKEN.includes(before.status))
-    throw new Error("This order is already paid, so it can't go back to Awaiting payment. Cancel it instead if needed.");
+    warnOwner("This order is already paid, so it can't go back to Awaiting payment. Cancel it instead if needed.");
   const patch: Record<string, unknown> = { status };
   if (status === "paid") patch.paid_at = new Date().toISOString();
   // Remember when this status was reached (for the tracking timeline).
   const history = [...(Array.isArray(before.status_history) ? before.status_history : []), { status, at: new Date().toISOString() }];
   const update = (p: Record<string, unknown>) =>
-    supabase.from("orders").update(p).eq("id", str(form, "id")).select("*, customers(wa_number, is_test)").single();
+    supabase.from("orders").update(p).eq("id", str(form, "id")).select("*, customers(wa_number, is_test, last_message_at)").single();
   const { data: order, error: upErr } = await update("status_history" in before ? { ...patch, status_history: history } : patch);
-  if (upErr) throw new Error(upErr.message);
+  if (upErr) warnOwner(upErr.message);
 
   // Stock goes down when the order is paid, and back up if a paid order is cancelled.
   let stockWarning = "";
+  let sendWarning = "";
   if (order && !STOCK_TAKEN.includes(before.status) && STOCK_TAKEN.includes(status)) {
     const r = await takeStock(before.items ?? []);
     if (!r.ok) stockWarning = r.item;
@@ -196,17 +221,28 @@ export async function setOrderStatus(form: FormData) {
     await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });
     if (!order.customers?.is_test) {
       try {
-        await sendWhatsAppText(shop, order.customers.wa_number, text);
+        await sendOrderUpdate(shop, order.customers.wa_number, {
+          lastMessageAt: order.customers.last_message_at,
+          fullText: text,
+          orderNumber: order.order_number,
+          statusLine: STATUS_LINE[status] ?? status,
+          trackLink: trackUrl(order),
+        });
       } catch (e) {
         console.warn("status update not sent:", (e as Error).message);
+        sendWarning = templateHint((e as Error).message);
       }
     }
   }
   revalidatePath("/dashboard");
+  const warnings: string[] = [];
   if (stockWarning)
-    throw new Error(
-      `Order #${order?.order_number} is marked ${status}, but "${stockWarning}" was already sold out (someone else paid first). Stock was not changed. Contact the customer to offer another option or a refund.`
+    warnings.push(
+      `Order #${order?.order_number} is marked ${STATUS_LABEL[status]}, but "${stockWarning}" was already sold out (someone else paid first). Stock was not changed. Contact the customer to offer another option or a refund.`
     );
+  if (sendWarning)
+    warnings.push(`Order #${order?.order_number} is marked ${STATUS_LABEL[status]}, but the WhatsApp update didn't reach the customer. ${sendWarning}`);
+  if (warnings.length) warnOwner(warnings.join(" "));
 }
 
 // ---------- chats ----------
@@ -225,7 +261,14 @@ export async function ownerReply(form: FormData) {
   if (!body) return;
   const { data: customer } = await supabase.from("customers").select("*").eq("id", id).single();
   if (!customer) throw new Error("Customer not found");
-  if (!customer.is_test) await sendWhatsAppText(shop, customer.wa_number, body);
+  if (!customer.is_test) {
+    try {
+      await sendWhatsAppText(shop, customer.wa_number, body);
+    } catch (e) {
+      const m = (e as Error).message;
+      redirect(`/dashboard/chats/${id}?warn=${/131047|re-engagement/i.test(m) ? "window" : encodeURIComponent(m.slice(0, 300))}`);
+    }
+  }
   await supabase.from("messages").insert({ shop_id: shop.id, customer_id: id, role: "owner", body });
   // Owner stepped in, so the bot stays quiet until they hand it back.
   await supabase.from("customers").update({ bot_paused: true }).eq("id", id);

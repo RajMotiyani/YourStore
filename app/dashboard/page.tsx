@@ -3,8 +3,8 @@ import { getOwnerShop } from "@/lib/shop";
 import { setOrderStatus } from "./actions";
 import { ORDER_STATUSES, STATUS_LABEL, rupees, type Order } from "@/lib/types";
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; saved?: string }> }) {
-  const { status, saved } = await searchParams;
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; saved?: string; warn?: string }> }) {
+  const { status, saved, warn } = await searchParams;
   const { supabase, shop } = await getOwnerShop();
   let q = supabase
     .from("orders")
@@ -26,6 +26,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           ✓ Settings saved.
         </div>
       )}
+      {warn && <div className="notice">⚠️ {warn}</div>}
       <h1>Orders</h1>
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card"><div className="muted">Paid today</div><b style={{ fontSize: 22 }}>{rupees(paidToday.reduce((s, o) => s + Number(o.total), 0))}</b></div>

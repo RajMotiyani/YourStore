@@ -128,3 +128,71 @@ export function parseIncoming(payload: any): IncomingMessage[] {
   }
   return out;
 }
+
+/** Name of the Meta-approved template used for order updates outside the 24-hour window. See README. */
+export const ORDER_UPDATE_TEMPLATE = process.env.WHATSAPP_ORDER_TEMPLATE || "order_update";
+export const ORDER_UPDATE_TEMPLATE_LANG = process.env.WHATSAPP_ORDER_TEMPLATE_LANG || "en";
+
+/** Template body variables can't contain new lines, tabs or 4+ spaces. */
+const templateParam = (s: string) => s.replace(/[\r\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 900) || "-";
+
+/** Send an approved template message (allowed any time, unlike normal messages). */
+export async function sendWhatsAppTemplate(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  name: string,
+  lang: string,
+  params: string[]
+) {
+  const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
+  const res = await fetch(`${GRAPH()}/${shop.wa_phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: {
+        name,
+        language: { code: lang },
+        components: [{ type: "body", parameters: params.map((p) => ({ type: "text", text: templateParam(p) })) }],
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`WhatsApp template send failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
+/** True when the customer wrote to us in the last 24 hours, so a normal message is allowed. */
+export function inServiceWindow(lastMessageAt: string | null | undefined) {
+  return !!lastMessageAt && Date.now() - new Date(lastMessageAt).getTime() < 23.5 * 3600_000;
+}
+
+/**
+ * Order update that always tries to reach the customer:
+ * inside 24h → the full normal message; outside (or if WhatsApp refuses it) →
+ * the "order_update" template: "Order #{{1}}: {{2}} ... {{3}}" (order no., short status, track link).
+ * Returns how it was sent.
+ */
+export async function sendOrderUpdate(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  opts: { lastMessageAt?: string | null; fullText: string; orderNumber: number | string; statusLine: string; trackLink: string }
+): Promise<"text" | "template"> {
+  if (inServiceWindow(opts.lastMessageAt)) {
+    try {
+      await sendWhatsAppText(shop, to, opts.fullText);
+      return "text";
+    } catch (e) {
+      // 131047 = more than 24 hours since the customer's last message. Anything else is a real error.
+      if (!/131047|re-engagement/i.test((e as Error).message)) throw e;
+    }
+  }
+  await sendWhatsAppTemplate(shop, to, ORDER_UPDATE_TEMPLATE, ORDER_UPDATE_TEMPLATE_LANG, [
+    String(opts.orderNumber),
+    opts.statusLine,
+    opts.trackLink,
+  ]);
+  return "template";
+}

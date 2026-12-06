@@ -211,3 +211,25 @@ The bot links to this page from **See items in stock** and whenever a customer w
 - **📦 Track my order** is in the customer menu. Customers can also type "track", "where is my order" or "mera order kahan hai". The bot shows the latest order with a step-by-step timeline (Ordered, Paid, Preparing, Out for delivery, Delivered), older orders in one line each, and the pay QR again if it's still unpaid.
 - Every order has a tracking page at `/track/<order id>` with the timeline, item photos, total, delivery address, a pay button if unpaid, and WhatsApp/call buttons. The link is sent with the payment request, the confirmation and each status update. Owners can open it from **Tracking page ↗** on the Orders page.
 - Run `supabase/008_order_tracking.sql` once so the timeline shows the time of each step.
+
+## Order updates after 24 hours (WhatsApp template)
+
+WhatsApp only lets a business send normal messages within 24 hours of the customer's last message. Order updates (Paid, Preparing, Out for delivery, Delivered, Cancelled) are sent like this:
+
+- **Customer wrote in the last 24 hours:** the full normal message.
+- **Older than that:** the approved template `order_update`, which is allowed any time. Utility templates for order updates are free inside a customer service window and low cost outside it in India; check Meta's current pricing.
+
+Create the template once in **WhatsApp Manager → Message templates → Create template**:
+
+| Field | Value |
+|---|---|
+| Category | **Utility** |
+| Name | `order_update` |
+| Language | **English** (code `en`) |
+| Variable type | Number |
+| Body | `Update on your order #{{1}}: {{2}}. Track your order here: {{3}} Thank you for shopping with us!` |
+| Samples | {{1}} `1024`, {{2}} `Your order is out for delivery`, {{3}} `https://your-store-eta.vercel.app/track/123` |
+
+Approval usually takes minutes to a few hours. If you choose another name or language, set `WHATSAPP_ORDER_TEMPLATE` / `WHATSAPP_ORDER_TEMPLATE_LANG` in Vercel (Config) and redeploy.
+
+If an update can't be delivered, the Orders page shows a yellow note saying why. Replies you type in **Chats** still follow the 24-hour rule; the chat page tells you when the window is closed.

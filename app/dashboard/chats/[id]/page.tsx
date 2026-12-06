@@ -2,12 +2,21 @@ import { notFound } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { ownerReply, setBotPaused } from "../../actions";
 import { Messages } from "../../messages";
+import { inServiceWindow } from "@/lib/whatsapp";
 
-export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ChatPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ warn?: string }>;
+}) {
   const { id } = await params;
+  const { warn } = await searchParams;
   const { supabase, shop } = await getOwnerShop();
   const { data: customer } = await supabase.from("customers").select("*").eq("id", id).eq("shop_id", shop.id).maybeSingle();
   if (!customer) notFound();
+  const windowClosed = !customer.is_test && !inServiceWindow(customer.last_message_at);
   const { data: messages } = await supabase
     .from("messages")
     .select("id, role, body, created_at, image_url")
@@ -17,7 +26,14 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
+      {warn === "window" && (
+        <div className="notice">⚠️ Not sent. This customer's last message was over 24 hours ago, and WhatsApp only allows replies within 24 hours. Ask them to message you first, or wait until they do.</div>
+      )}
+      {warn && warn !== "window" && <div className="notice">⚠️ Not sent: {warn.slice(0, 300)}</div>}
       <h1>{customer.name || "+" + customer.wa_number}</h1>
+      {windowClosed && !warn && (
+        <p className="muted">ℹ️ Last message from this customer was over 24 hours ago, so WhatsApp won't deliver a normal reply until they message again. Order updates still reach them (they use the approved template).</p>
+      )}
       <div className="row" style={{ marginBottom: 12 }}>
         <span className="muted">+{customer.wa_number}</span>
         <span className="spacer" />
