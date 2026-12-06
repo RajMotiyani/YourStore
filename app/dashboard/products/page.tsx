@@ -9,8 +9,8 @@ import { availableQty, rupees, stockLabel, type Product, type Variant } from "@/
 const BLANK_ROWS = 3; // empty rows shown at first
 const MORE_ROWS = 20; // extra rows that "+ Add another" reveals one by one
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
-  const { edit } = await searchParams;
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ edit?: string; saved?: string }> }) {
+  const { edit, saved } = await searchParams;
   const { supabase, shop } = await getOwnerShop();
   const bt = businessType(shop.business_type);
   const { data } = await supabase.from("products").select("*").eq("shop_id", shop.id).order("category").order("name");
@@ -34,6 +34,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
       )}
 
+      {saved && !editing && <div className="card" style={{ borderColor: "var(--brand, #128c7e)" }}>✅ Saved <b>{saved}</b>. It&apos;s on your shop page now. Add the next one below.</div>}
       <details className="card db-add" open={!!editing || products.length === 0} key={editing?.id ?? "new"}>
       <summary>{editing ? `✏️ Edit ${editing.name}` : `➕ Add a ${word}`}</summary>
       <form action={saveProduct}>

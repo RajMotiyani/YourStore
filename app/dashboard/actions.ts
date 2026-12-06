@@ -149,6 +149,8 @@ export async function saveProduct(form: FormData) {
     : await supabase.from("products").insert(row);
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard/products");
+  // Back to the catalogue list (out of edit mode), ready for the next product.
+  redirect(`/dashboard/products?saved=${encodeURIComponent(String(row.name))}`);
 }
 
 async function uploadPhoto(supabase: Awaited<ReturnType<typeof getOwnerShop>>["supabase"], userId: string, file: File) {
