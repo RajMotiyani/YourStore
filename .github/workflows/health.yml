@@ -1,0 +1,27 @@
+name: App health check
+
+# Runs twice a day. It keeps the free Supabase database awake and fails
+# (GitHub emails you) when the live app has a problem.
+on:
+  schedule:
+    - cron: "30 1 * * *"   # 7:00 AM IST
+    - cron: "30 13 * * *"  # 7:00 PM IST
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the live app
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://your-store-eta.vercel.app' }}
+        run: |
+          for page in / /login /shop/demo-clothing; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$APP_URL$page")
+            echo "$page -> $code"
+            [ "$code" = "200" ] || { echo "::error::$page returned $code"; failed=1; }
+          done
+          body=$(curl -s --max-time 90 "$APP_URL/api/health")
+          echo "/api/health -> $body"
+          echo "$body" | grep -q '"ok":true' || { echo "::error::Health check found a problem: $body"; failed=1; }
+          exit ${failed:-0}
