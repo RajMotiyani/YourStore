@@ -304,3 +304,11 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
 .db a, .db-top-btn, .db-todo-item b, .db-chatrow .db-avatar, .db-mode input:checked + span, .db .pill.preparing, .db .pill.out_for_delivery { color: var(--brand-text, var(--brand)); }
 .db-tabs a.on, .db-side-link.on { color: var(--brand-text, var(--brand)) !important; }
 .db a.btn { color: var(--brand-ink); }
+
+/* welcome message editor */
+.db-wpreview { background: #dcf8c6; color: #111; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; max-width: 420px; font-size: 14px; }
+.db-wexamples { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.db-wexample { text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.db-wexample span { font-size: 13px; color: var(--muted); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.db-wexample.on { border-color: var(--brand); background: var(--brand-soft); }
+.db-nudge { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink) !important; border-style: dashed; }

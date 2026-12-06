@@ -37,7 +37,7 @@ export function OrdersView({
   saved,
   warn,
 }: {
-  shop: { id: string; name: string };
+  shop: { id: string; name: string; welcome_message?: string };
   orders: OrderRow[];
   products: Product[];
   filter?: string;
@@ -115,6 +115,13 @@ export function OrdersView({
             ))}
           </ul>
         </div>
+      )}
+
+      {!shop.welcome_message?.trim() && (
+        <Link href="/dashboard/settings#welcome" className="card db-nudge">
+          <b>👋 Write your welcome message</b>
+          <span className="muted">Choose from ready-made examples with your shop name. Customers see it when they say Hi.</span>
+        </Link>
       )}
 
       <ShareShop path={`/shop/${shop.id}`} shopName={shop.name} />

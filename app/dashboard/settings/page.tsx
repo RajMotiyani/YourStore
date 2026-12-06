@@ -3,6 +3,8 @@ import { saveSettings } from "../actions";
 import { BUSINESS_TYPE_LIST } from "@/lib/businessTypes";
 import { THEME_COLORS, THEME_MODES, brandColor, themeMode } from "@/lib/theme";
 import { logout } from "../../login/actions";
+import { welcomeExamples } from "@/lib/welcome";
+import { WelcomeEditor } from "./welcome";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
@@ -61,6 +63,14 @@ export default async function SettingsPage() {
           </div>
           <div className="field"><label>About the shop (the bot uses this)</label><textarea name="description" defaultValue={shop.description} placeholder="Home bakery in Kothrud. 100% eggless. Orders need 24 hours notice." /></div>
           <div className="field"><label>Extra instructions for the bot</label><textarea name="extra_instructions" defaultValue={shop.extra_instructions} placeholder="Custom cake designs: hand over to me. Minimum order ₹300." /></div>
+        </div>
+
+        <div className="card" id="welcome">
+          <h2 style={{ marginTop: 0 }}>👋 Welcome message</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Sent when a customer says Hi, Hello or Namaste, with the menu buttons below it.
+          </p>
+          <WelcomeEditor initial={shop.welcome_message ?? ""} examples={welcomeExamples(shop)} />
         </div>
 
         <div className="card">

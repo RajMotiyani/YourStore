@@ -68,7 +68,11 @@ export async function saveSettings(form: FormData) {
     if (/^#[0-9a-f]{6}$/.test(color)) theme.theme_color = color;
     if (["light", "dark", "auto"].includes(mode)) theme.theme_mode = mode;
     const { error: themeErr } = await supabase.from("shops").update(theme).eq("id", shop.id);
-    if (themeErr) warn = "Your settings were saved, but not the colours. Run supabase/009_theme.sql in Supabase (SQL Editor), then save again.";
+    if (themeErr) warn = "Your colours weren't saved. Run supabase/009_theme.sql in Supabase (SQL Editor), then save again.";
+  }
+  if (form.has("welcome_message")) {
+    const { error: wErr } = await supabase.from("shops").update({ welcome_message: str(form, "welcome_message").slice(0, 1000) }).eq("id", shop.id);
+    if (wErr) warn = (warn ? warn + " " : "") + "Your welcome message wasn't saved. Run supabase/010_welcome.sql in Supabase (SQL Editor), then save again.";
   }
   revalidatePath("/", "layout");
   redirect(warn ? `/dashboard?saved=1&warn=${encodeURIComponent(warn)}` : "/dashboard?saved=1");

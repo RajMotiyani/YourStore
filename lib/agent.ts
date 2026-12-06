@@ -1,4 +1,5 @@
 import "server-only";
+import { renderWelcome } from "./welcome";
 import { supabaseAdmin } from "./supabase/admin";
 import { chat, type ChatMessage, type ToolDef } from "./ai";
 import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled } from "./payments";
@@ -534,6 +535,10 @@ export async function handleCustomerMessage(opts: {
   } else if (choice) {
     const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150);
     reply = menuAnswer(choice, shop, products ?? []);
+    options = menuOptions(shop);
+  } else if (opts.text && isGreeting(opts.text) && shop.welcome_message?.trim()) {
+    // The shop's own welcome message (Settings), with the menu buttons.
+    reply = renderWelcome(shop.welcome_message, customer.name) + "\n\nTap an option below, or type *menu* any time to see them again.";
     options = menuOptions(shop);
   } else if (opts.text && isMenuRequest(opts.text)) {
     reply = "What would you like to do? Tap an option below 👇";

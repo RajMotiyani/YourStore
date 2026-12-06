@@ -39,7 +39,7 @@ You'll create 4 free accounts and copy some keys into a file called `.env.local`
 ### 1. Supabase (database and login), about 10 minutes
 
 1. Sign up at [supabase.com](https://supabase.com) and click **New project**. Pick the Mumbai (ap-south-1) region. Save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` `008_order_tracking.sql` and `009_theme.sql` once each, in that order.)
+2. When it's ready, open **SQL Editor**, click **New query**, paste the whole of `supabase/schema.sql`, and click **Run**. You should see "Success". (If you set up your database earlier, also run `supabase/002_product_photos.sql`, `003_stock_and_options.sql`, `004_shop_types.sql`, `005_payment_qr.sql`, `006_quick_menu.sql`, `007_storefront.sql` `008_order_tracking.sql`, `009_theme.sql` and `010_welcome.sql` once each, in that order.)
 3. Open **Project Settings > API** (or **API Keys**) and copy into `.env.local`:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` `public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -242,3 +242,7 @@ The dashboard works like an app on a phone: tabs at the bottom (Orders, Catalogu
 - Each order is a card with **one button for the next step** (Mark paid → Start preparing → Out for delivery → Mark delivered), plus Call and WhatsApp buttons for the customer. Other status changes and the tracking link are under **More**.
 - Search orders by name, phone or order number.
 - **Settings → Look and feel:** pick a brand colour (used on the dashboard, your shop page and the tracking page) and Light, Dark or "Same as my phone". Needs `supabase/009_theme.sql` run once.
+
+## Welcome message
+
+**Settings → Welcome message**: write what customers get when they say Hi, Hello or Namaste. Tap one of the ready-made examples (they use your shop name, city and type of shop), then change it as you like. `{name}` becomes the customer's first name and `*stars*` make text bold. The menu buttons are added below it. Leave it empty and the bot writes its own greeting. Needs `supabase/010_welcome.sql` run once.

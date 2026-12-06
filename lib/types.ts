@@ -22,6 +22,7 @@ export type Shop = {
   wa_display_number: string;
   theme_color?: string; // after 009_theme.sql
   theme_mode?: string; // "light" | "dark" | "auto"
+  welcome_message?: string; // after 010_welcome.sql
 };
 
 export type Product = {

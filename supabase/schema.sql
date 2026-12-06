@@ -222,3 +222,6 @@ alter table orders add column if not exists status_history jsonb not null defaul
 -- ---------- Theme ----------
 alter table shops add column if not exists theme_color text not null default '#128c7e';
 alter table shops add column if not exists theme_mode text not null default 'light';
+
+-- ---------- Welcome message ----------
+alter table shops add column if not exists welcome_message text not null default '';
