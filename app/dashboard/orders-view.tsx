@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { setOrderStatus } from "./actions";
+import { setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
 import { ORDER_STATUSES, STATUS_LABEL, availableQty, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
 
@@ -32,6 +32,7 @@ export function OrdersView({
   shop,
   orders,
   products,
+  paused = [],
   filter = "",
   q = "",
   saved,
@@ -40,6 +41,7 @@ export function OrdersView({
   shop: { id: string; name: string; welcome_message?: string };
   orders: OrderRow[];
   products: Product[];
+  paused?: { id: string; name: string; wa_number: string }[];
   filter?: string;
   q?: string;
   saved?: string;
@@ -94,6 +96,24 @@ export function OrdersView({
         <div className="db-stat"><span>Last 7 days</span><b>{inr(salesWeek)}</b></div>
         <div className="db-stat"><span>New orders today</span><b>{ordersToday}</b></div>
       </div>
+
+      {paused.length > 0 && (
+        <div className="card db-paused">
+          <b>⏸ Bot paused in {paused.length} chat{paused.length > 1 ? "s" : ""}</b>
+          <div className="muted">You replied or took over, so the bot is staying quiet there. Resume it when you&apos;re done.</div>
+          {paused.map((c) => (
+            <div key={c.id} className="row db-paused-row">
+              <Link href={`/dashboard/chats/${c.id}`}>{c.name || "+" + c.wa_number}</Link>
+              <span className="spacer" />
+              <form action={setBotPaused}>
+                <input type="hidden" name="customer_id" value={c.id} />
+                <input type="hidden" name="paused" value="false" />
+                <button>▶ Resume bot</button>
+              </form>
+            </div>
+          ))}
+        </div>
+      )}
 
       {(toPay > 0 || toPack > 0 || toDeliver > 0) && (
         <div className="db-todo">

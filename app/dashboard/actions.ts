@@ -268,6 +268,7 @@ export async function setBotPaused(form: FormData) {
   const id = str(form, "customer_id");
   await supabase.from("customers").update({ bot_paused: form.get("paused") === "true" }).eq("id", id);
   revalidatePath(`/dashboard/chats/${id}`);
+  revalidatePath("/dashboard");
 }
 
 export async function ownerReply(form: FormData) {

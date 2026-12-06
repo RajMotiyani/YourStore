@@ -312,3 +312,6 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
 .db-wexample span { font-size: 13px; color: var(--muted); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .db-wexample.on { border-color: var(--brand); background: var(--brand-soft); }
 .db-nudge { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink) !important; border-style: dashed; }
+.db-paused { border-color: #f5d48a; }
+.db-paused-row { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.db-paused-row button { padding: 6px 12px; font-size: 13px; border-radius: 8px; }

@@ -31,7 +31,7 @@ export default async function ChatsPage() {
                     ? new Date(c.last_message_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
                     : ""}
                 </div>
-                {c.bot_paused ? <span className="pill awaiting_payment">You</span> : <span className="pill">Bot</span>}
+                {c.bot_paused ? <span className="pill awaiting_payment">⏸ Bot paused</span> : <span className="pill">Bot</span>}
               </div>
             </Link>
           ))}
