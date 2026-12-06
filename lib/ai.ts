@@ -81,12 +81,12 @@ const PROVIDERS: ProviderDef[] = [
     defaultModels: ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507"],
   },
   {
-    // Microsoft's free AI models through GitHub (no card): a GitHub token with "Models" read access.
-    name: "github",
-    keyEnv: "GITHUB_MODELS_TOKEN",
-    modelsEnv: "GITHUB_MODELS",
-    baseUrl: "https://models.github.ai/inference",
-    defaultModels: ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "openai/gpt-4.1-nano"],
+    // Cloudflare Workers AI: free 10,000 "neurons" a day (no card). Needs CLOUDFLARE_ACCOUNT_ID too.
+    name: "cloudflare",
+    keyEnv: "CLOUDFLARE_API_TOKEN",
+    modelsEnv: "CLOUDFLARE_MODELS",
+    baseUrl: `https://api.cloudflare.com/client/v4/accounts/${(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()}/ai/v1`,
+    defaultModels: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/openai/gpt-oss-20b"],
   },
   {
     name: "mistral",
