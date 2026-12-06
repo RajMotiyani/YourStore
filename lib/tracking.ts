@@ -1,5 +1,5 @@
 // Order tracking: the progress steps, the tracking page link and the chat text.
-import { rupees, STATUS_LABEL, type Order, type OrderStatus } from "./types";
+import { isPickup, rupees, statusLabel, type Order, type OrderStatus } from "./types";
 
 export type StatusEvent = { status: OrderStatus; at: string };
 export type TrackedOrder = Order & { status_history?: StatusEvent[] | null };
@@ -11,6 +11,14 @@ export const TRACK_STEPS: { status: OrderStatus; label: string; icon: string }[]
   { status: "out_for_delivery", label: "Out for delivery", icon: "🛵" },
   { status: "delivered", label: "Delivered", icon: "🎉" },
 ];
+
+/** The steps for this order: pickup orders end with "Ready for pickup" and "Collected". */
+export function trackSteps(o: { delivery?: { method?: string } | null }) {
+  if (!isPickup(o)) return TRACK_STEPS;
+  return TRACK_STEPS.map((s) =>
+    s.status === "out_for_delivery" ? { ...s, label: "Ready for pickup", icon: "🏪" } : s.status === "delivered" ? { ...s, label: "Collected", icon: "🎉" } : s
+  );
+}
 
 /** How far along the order is: 0 = ordered ... 4 = delivered, -1 = cancelled. */
 export function stepIndex(status: OrderStatus) {
@@ -48,11 +56,12 @@ const STATUS_LINE: Record<OrderStatus, string> = {
 /** Full status of one order for the chat, with a step-by-step timeline. */
 export function orderStatusText(o: TrackedOrder) {
   const items = (o.items ?? []).map((i) => `${i.qty} x ${i.name}`).join(", ");
-  const head = `📦 *Order #${o.order_number}* · ${rupees(o.total)}\n${items}\n\n*${STATUS_LINE[o.status]}*`;
+  const line = isPickup(o) && o.status === "out_for_delivery" ? "🏪 Ready for pickup at the shop" : isPickup(o) && o.status === "delivered" ? "🎉 Collected" : STATUS_LINE[o.status];
+  const head = `📦 *Order #${o.order_number}* · ${rupees(o.total)}\n${items}\n\n*${line}*`;
   if (o.status === "cancelled") return `${head}\n\nDetails: ${trackUrl(o)}`;
   const now = stepIndex(o.status);
   const times = stepTimes(o);
-  const steps = TRACK_STEPS.map((s, i) => {
+  const steps = trackSteps(o).map((s, i) => {
     const mark = i < now ? "✅" : i === now ? "🔵" : "⚪";
     const t = i <= now && times[s.status] ? ` · ${when(times[s.status])}` : "";
     return `${mark} ${s.label}${t}`;
@@ -62,4 +71,4 @@ export function orderStatusText(o: TrackedOrder) {
 
 /** One line per order, for older orders. */
 export const orderOneLine = (o: Order) =>
-  `• #${o.order_number} · ${rupees(o.total)} · ${STATUS_LABEL[o.status]} · ${when(o.created_at)}`;
+  `• #${o.order_number} · ${rupees(o.total)} · ${statusLabel(o.status, isPickup(o))} · ${when(o.created_at)}`;

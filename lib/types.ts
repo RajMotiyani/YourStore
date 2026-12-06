@@ -151,3 +151,11 @@ export const rupees = (n: number) =>
 
 /** Fake customer number used by the dashboard test chat. */
 export const TEST_NUMBER = "910000000000";
+
+/** Status label that fits the order: pickup orders are "Ready for pickup" / "Collected". */
+export function statusLabel(status: OrderStatus, pickup?: boolean) {
+  if (pickup && status === "out_for_delivery") return "Ready for pickup";
+  if (pickup && status === "delivered") return "Collected";
+  return STATUS_LABEL[status];
+}
+export const isPickup = (o: { delivery?: { method?: string } | null }) => o.delivery?.method === "pickup";

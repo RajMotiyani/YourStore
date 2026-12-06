@@ -1,6 +1,6 @@
 import { brandStyle } from "@/lib/theme";
 import { rupees } from "@/lib/types";
-import { stepIndex, stepTimes, TRACK_STEPS, when, type TrackedOrder } from "@/lib/tracking";
+import { stepIndex, stepTimes, trackSteps, when, type TrackedOrder } from "@/lib/tracking";
 
 /** The tracking page layout (data is loaded by page.tsx). */
 export function TrackView({
@@ -17,6 +17,7 @@ export function TrackView({
   upiLink: string | null;
 }) {
   const now = stepIndex(o.status);
+  const STEPS = trackSteps(o);
   const times = stepTimes(o);
   const cancelled = o.status === "cancelled";
   const unpaid = o.status === "awaiting_payment";
@@ -50,10 +51,10 @@ export function TrackView({
           ) : (
             <>
               <div className="tr-now">
-                {TRACK_STEPS[now].icon} {now === 0 ? "Waiting for payment" : TRACK_STEPS[now].label}
+                {STEPS[now].icon} {now === 0 ? "Waiting for payment" : STEPS[now].label}
               </div>
               <ol className="tr-steps">
-                {TRACK_STEPS.map((s, i) => (
+                {STEPS.map((s, i) => (
                   <li key={s.status} className={i < now ? "done" : i === now ? "now" : ""}>
                     <span className="tr-dot">{i < now ? "✓" : i + 1}</span>
                     <span className="tr-label">{s.label}</span>

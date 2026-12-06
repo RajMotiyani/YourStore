@@ -3,7 +3,7 @@ import { setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
 import { GettingStarted } from "./getting-started";
 import type { SetupStep } from "@/lib/onboarding";
-import { ORDER_STATUSES, STATUS_LABEL, availableQty, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
+import { ORDER_STATUSES, STATUS_LABEL, availableQty, statusLabel, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
 
 export type OrderRow = Order & { customers: { id: string; name: string; wa_number: string; is_test: boolean } };
 
@@ -201,7 +201,7 @@ function OrderCard({ o }: { o: OrderRow }) {
         <b>#{o.order_number}</b>
         <span className="muted">{fmt(o.created_at)}</span>
         <span className="spacer" />
-        <span className={`pill ${o.status}`}>{STATUS_LABEL[o.status]}</span>
+        <span className={`pill ${o.status}`}>{statusLabel(o.status, pickup)}</span>
       </header>
 
       <div className="db-order-who">
@@ -249,7 +249,7 @@ function OrderCard({ o }: { o: OrderRow }) {
           <form key={`${o.id}-${o.status}`} action={setOrderStatus} className="row">
             <input type="hidden" name="id" value={o.id} />
             <select name="status" defaultValue={o.status} aria-label="Change status">
-              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s, pickup)}</option>)}
             </select>
             <button className="secondary">Change</button>
           </form>
