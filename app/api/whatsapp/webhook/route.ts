@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
+import { parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppCta, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
 import type { Shop } from "@/lib/types";
 
@@ -73,6 +73,22 @@ async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
   const result = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
   lap("reply ready");
   if (!result) return;
+  if (result.cta) {
+    try {
+      await sendWhatsAppCta(shop, msg.from, result.cta);
+    } catch (e) {
+      // e.g. the photo couldn't be loaded: try without it, then plain text with the link.
+      console.warn("[webhook] button message failed:", (e as Error).message);
+      try {
+        if (!result.cta.image) throw e;
+        await sendWhatsAppCta(shop, msg.from, { ...result.cta, image: null });
+      } catch {
+        await sendWhatsAppText(shop, msg.from, result.reply);
+      }
+    }
+    lap("sent to WhatsApp");
+    return;
+  }
   const withMenu = result.options.length > 0 && result.photos.length === 0;
   if (withMenu) {
     try {

@@ -6,7 +6,7 @@ import { createPaymentLink, paymentInstructions, paymentQrUrl, razorpayEnabled }
 import { orderOneLine, orderStatusText, trackUrl, type TrackedOrder } from "./tracking";
 import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
-import { isGreeting, isMenuRequest, isTrackRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl } from "./menu";
+import { isGreeting, isMenuRequest, isTrackRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl, stockInvite } from "./menu";
 import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 
 const db = () => supabaseAdmin() as any;
@@ -504,6 +504,8 @@ async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: str
  * Saves it, runs the AI if the bot is active, saves the reply and returns it.
  * Returns null when nothing should be sent (duplicate, bot paused, etc.).
  */
+export type Cta = { body: string; footer: string; label: string; url: string; image: string | null };
+
 /** A chat the owner took over goes back to the bot after this long with no reply from the shop. */
 const AUTO_RESUME_MS = 2 * 60_000;
 
@@ -512,7 +514,7 @@ export async function handleCustomerMessage(opts: {
   customer: Customer;
   text: string | null;
   waMessageId?: string;
-}): Promise<{ reply: string; photos: Photo[]; options: string[] } | null> {
+}): Promise<{ reply: string; photos: Photo[]; options: string[]; cta?: Cta } | null> {
   const { shop, customer, waMessageId } = opts;
   // A new conversation = first message ever, or the first after 12 quiet hours.
   const newChat =
@@ -545,6 +547,7 @@ export async function handleCustomerMessage(opts: {
   let reply: string;
   let photos: Photo[] = [];
   let options: string[] = [];
+  let cta: Cta | undefined;
   const choice = opts.text ? matchMenu(opts.text) : null;
   if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
     ({ reply, photos } = await trackOrders(shop, customer));
@@ -552,7 +555,9 @@ export async function handleCustomerMessage(opts: {
   } else if (choice) {
     const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).order("category").limit(150);
     reply = menuAnswer(choice, shop, products ?? []);
-    options = menuOptions(shop);
+    // "See items in stock" goes out as one message with a "View collection" button (no menu list under it).
+    cta = choice === "stock" ? stockInvite(shop, products ?? []) ?? undefined : undefined;
+    options = cta ? [] : menuOptions(shop);
   } else if (opts.text && isGreeting(opts.text)) {
     // Greetings get the shop's welcome message (Settings) or a ready-made one: instant, no AI call.
     reply = renderWelcome(shop.welcome_message?.trim() || welcomeExamples(shop)[0].text, customer.name) + "\n\nTap an option below, or type *menu* any time to see them again.";
@@ -610,5 +615,5 @@ export async function handleCustomerMessage(opts: {
       .from("messages")
       .insert({ shop_id: shop.id, customer_id: customer.id, role: "bot", body: ph.caption, image_url: ph.url });
   }
-  return { reply, photos, options };
+  return { reply, photos, options, cta };
 }

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { businessType } from "@/lib/businessTypes";
-import type { Product } from "@/lib/types";
+import { availableQty, type Product } from "@/lib/types";
 import { Storefront, type PublicShop } from "./storefront";
 import { demoShop } from "@/lib/demo";
 import { brandColor } from "@/lib/theme";
@@ -33,7 +33,10 @@ async function load(id: string) {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const data = await load((await params).id);
   if (!data) return { title: "Shop not found" };
-  return { title: data.shop.name, description: data.shop.description || `Shop ${data.shop.name} on WhatsApp` };
+  const description = data.shop.description || `Shop ${data.shop.name}: photos, prices and easy ordering on WhatsApp`;
+  const photo = data.products.find((p) => /^https?:\/\//.test(p.image_url ?? "") && availableQty(p) !== 0)?.image_url;
+  // Link previews (WhatsApp, Instagram...) show this title, text and photo.
+  return { title: data.shop.name, description, openGraph: { title: `${data.shop.name} 🛍️ Shop now`, description, ...(photo ? { images: [photo] } : {}) } };
 }
 
 export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> }) {

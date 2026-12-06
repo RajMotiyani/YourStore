@@ -196,3 +196,31 @@ export async function sendOrderUpdate(
   ]);
   return "template";
 }
+
+/** A message with one button that opens a link (WhatsApp "cta_url"), optionally with a photo on top. */
+export async function sendWhatsAppCta(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  cta: { body: string; footer?: string; label: string; url: string; image?: string | null }
+) {
+  const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
+  const res = await fetch(`${GRAPH()}/${shop.wa_phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        ...(cta.image ? { header: { type: "image", image: { link: cta.image } } } : {}),
+        body: { text: cta.body.slice(0, 1024) },
+        ...(cta.footer ? { footer: { text: cta.footer.slice(0, 60) } } : {}),
+        action: { name: "cta_url", parameters: { display_text: cta.label.slice(0, 20), url: cta.url } },
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`WhatsApp button send failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
