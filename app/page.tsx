@@ -4,8 +4,8 @@ import { businessType } from "@/lib/businessTypes";
 
 const NIGHT = [
   { time: "10:30 PM", icon: "🔒", title: "You pull the shutter down", text: "Shop closed, lights off, you go home to your family." },
-  { time: "11:47 PM", icon: "🎂", title: "A birthday cake is ordered", text: "DukaanBot answers in Hinglish, takes the size, time and address." },
-  { time: "2:14 AM", icon: "💸", title: "₹1,039 paid by UPI", text: "The payment link went out on its own. The money is in your account." },
+  { time: "11:47 PM", icon: "👗", title: "A wedding suit is ordered", text: "DukaanBot answers in Hinglish, checks the colour, size and address." },
+  { time: "2:14 AM", icon: "💸", title: "₹1,598 paid by UPI", text: "The payment link went out on its own. The money is in your account." },
   { time: "7:00 AM", icon: "☀️", title: "You wake up to orders", text: "Every order is waiting in your dashboard, with the address and phone number." },
 ];
 
@@ -79,29 +79,29 @@ export default function Home() {
           <div className="lp-hero-art" aria-label="Example WhatsApp chat with a customer at night">
             <div className="lp-phone">
               <div className="lp-phone-top">
-                <span className="lp-avatar">🎂</span>
+                <span className="lp-avatar">👗</span>
                 <div>
-                  <b>Sweet Crumbs Bakery</b>
+                  <b>Rang Boutique</b>
                   <small>online</small>
                 </div>
                 <span className="lp-clock">11:47 PM</span>
               </div>
               <div className="lp-chat">
-                <p className="lp-msg in" style={{ animationDelay: ".2s" }}>Bhaiya, kal ke liye chocolate cake milega? 1 kg</p>
+                <p className="lp-msg in" style={{ animationDelay: ".2s" }}>Hi! Maroon anarkali suit L size mein hai?</p>
                 <p className="lp-msg out" style={{ animationDelay: "1s" }}>
-                  Haan ji! 🎂 Chocolate Truffle Cake, 1 kg is ₹999. 100% eggless. Kal kis time chahiye?
+                  Haan ji! 👗 Anarkali Suit with Dupatta, Maroon, size L is in stock. ₹1,499. Kahan bhejna hai?
                 </p>
-                <p className="lp-msg in" style={{ animationDelay: "1.8s" }}>Shaam 6 baje, Kothrud</p>
+                <p className="lp-msg in" style={{ animationDelay: "1.8s" }}>Malviya Nagar, Jaipur. Kal tak mil jayega?</p>
                 <p className="lp-msg out" style={{ animationDelay: "2.6s" }}>
-                  Order #1042 confirmed ✅<br />Total ₹1,039 with delivery.
-                  <span className="lp-pay">Pay ₹1,039 by UPI</span>
+                  Ji, kal shaam tak 🚚<br />Order #1042 confirmed ✅<br />Total ₹1,598 with delivery.
+                  <span className="lp-pay">Pay ₹1,598 by UPI</span>
                 </p>
                 <p className="lp-msg sys" style={{ animationDelay: "3.4s" }}>✅ Payment received</p>
               </div>
             </div>
             <div className="lp-float lp-float-a">
               <span>🛒</span>
-              <div><b>New order</b><small>₹1,039 · 11:49 PM</small></div>
+              <div><b>New order</b><small>₹1,598 · 11:49 PM</small></div>
             </div>
             <div className="lp-float lp-float-b">
               <span>🌙</span>
@@ -116,9 +116,9 @@ export default function Home() {
         <div className="lp-in">
           <p>Made for the shops on your street</p>
           <div className="lp-strip-row">
-            <span>🧁 Bakeries</span>
+            <span>👗 Boutiques and clothing</span>
             <span>🛒 Kirana stores</span>
-            <span>👗 Boutiques</span>
+            <span>🧁 Bakeries</span>
             <span>🍛 Tiffin and restaurants</span>
             <span>👔 Laundries</span>
             <span>🏪 Any local shop</span>
