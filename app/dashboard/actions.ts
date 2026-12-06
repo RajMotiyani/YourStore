@@ -175,6 +175,13 @@ export async function addPhotoProduct(form: FormData) {
   if (!(price >= 0) || str(form, "price") === "") throw new Error("Price is missing");
   const photo = form.get("photo");
   const image_url = photo instanceof File && photo.size > 0 ? await uploadPhoto(supabase, user.id, photo) : "";
+  // "Red, Blue" x "M, L" -> Red - M, Red - L, Blue - M, Blue - L, each with the same quantity.
+  const list = (k: string) => [...new Set(str(form, k).split(/[,/]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+  const colours = list("colours"), sizes = list("sizes");
+  const qtyText = str(form, "qty");
+  const qty = qtyText === "" || isNaN(Number(qtyText)) ? null : Math.max(0, Math.floor(Number(qtyText)));
+  const names = colours.length && sizes.length ? colours.flatMap((c) => sizes.map((z) => `${c} - ${z}`)) : [...colours, ...sizes];
+  const variants: Variant[] = names.slice(0, 50).map((n) => ({ name: n, stock: qty, price: null, image_url: "" }));
   const { error } = await supabase.from("products").insert({
     shop_id: shop.id,
     name,
@@ -183,6 +190,8 @@ export async function addPhotoProduct(form: FormData) {
     description: "",
     image_url,
     in_stock: true,
+    variants,
+    stock_qty: variants.length ? null : qty,
   });
   if (error) throw new Error(error.message);
   return name;

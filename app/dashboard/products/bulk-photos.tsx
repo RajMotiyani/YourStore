@@ -12,6 +12,11 @@ type Row = {
   name: string;
   price: string;
   category: string;
+  colours: string;
+  sizes: string;
+  qty: string;
+  /** From the file name, used only if the AI can't suggest a name. */
+  fileName: string;
   guessing: boolean;
   state?: "saving" | "done" | "error";
   error?: string;
@@ -51,9 +56,13 @@ export function BulkPhotos({ word, shopKind, categories }: { word: string; shopK
         id: crypto.randomUUID(),
         file,
         thumb: canvas.toDataURL("image/jpeg", 0.6),
-        name: nameFromFile(f),
+        name: "",
+        fileName: nameFromFile(f),
         price: "",
         category: "",
+        colours: "",
+        sizes: "",
+        qty: "",
         guessing: true,
       });
     }
@@ -70,12 +79,18 @@ export function BulkPhotos({ word, shopKind, categories }: { word: string; shopK
           setRows((rs) =>
             rs.map((x) =>
               x.id === row.id
-                ? { ...x, guessing: false, name: x.name || g?.name || "", category: x.category || g?.category || "" }
+                ? {
+                    ...x,
+                    guessing: false,
+                    name: x.name || g?.name || x.fileName,
+                    category: x.category || g?.category || "",
+                    colours: x.colours || g?.colour || "",
+                  }
                 : x,
             ),
           );
         } catch {
-          patch(row.id, { guessing: false });
+          setRows((rs) => rs.map((x) => (x.id === row.id ? { ...x, guessing: false, name: x.name || x.fileName } : x)));
         }
       }
     };
@@ -98,6 +113,9 @@ export function BulkPhotos({ word, shopKind, categories }: { word: string; shopK
       fd.set("name", r.name.trim());
       fd.set("price", r.price.trim());
       fd.set("category", r.category.trim());
+      fd.set("colours", r.colours);
+      fd.set("sizes", r.sizes);
+      fd.set("qty", r.qty.trim());
       fd.set("photo", r.file);
       try {
         await addPhotoProduct(fd);
@@ -125,7 +143,8 @@ export function BulkPhotos({ word, shopKind, categories }: { word: string; shopK
     <div className="card bp" style={{ marginTop: 16 }}>
       <h2 style={{ marginTop: 0 }}>📷 Add many {word}s from photos</h2>
       <p className="muted">
-        Pick up to {MAX} photos at once from your gallery. AI suggests a name and category for each one. You just add the price.
+        Pick up to {MAX} photos at once from your gallery. AI suggests a name, category and colour for each one. You add the price, and if you like, colours, sizes and quantity.
+        Separate several with commas. Quantity is for each colour and size; leave it empty for unlimited.
       </p>
       <label className="btn">
         📷 Choose photos
@@ -157,6 +176,27 @@ export function BulkPhotos({ word, shopKind, categories }: { word: string; shopK
                     placeholder={r.guessing ? "…" : "Category"}
                     onChange={(e) => patch(r.id, { category: e.target.value })}
                     aria-label="Category"
+                  />
+                </div>
+                <div className="bp-three">
+                  <input
+                    value={r.colours}
+                    placeholder="Colours: Red, Blue"
+                    onChange={(e) => patch(r.id, { colours: e.target.value })}
+                    aria-label="Colours"
+                  />
+                  <input
+                    value={r.sizes}
+                    placeholder="Sizes: M, L, XL"
+                    onChange={(e) => patch(r.id, { sizes: e.target.value })}
+                    aria-label="Sizes"
+                  />
+                  <input
+                    value={r.qty}
+                    inputMode="numeric"
+                    placeholder={r.colours.trim() || r.sizes.trim() ? "Qty each" : "Qty"}
+                    onChange={(e) => patch(r.id, { qty: e.target.value.replace(/\D/g, "") })}
+                    aria-label="Quantity"
                   />
                 </div>
                 {r.state === "saving" && <span className="muted bp-note">Adding…</span>}

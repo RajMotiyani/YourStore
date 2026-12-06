@@ -382,3 +382,4 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
 .bp-note { font-size: 13px; }
 .bp-note.warn { color: #b3261e; }
 .bp-x { flex: none; padding: 4px 10px; }
+.bp-three { display: grid; grid-template-columns: 1.3fr 1.1fr 0.7fr; gap: 6px; }

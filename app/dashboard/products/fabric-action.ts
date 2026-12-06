@@ -43,7 +43,7 @@ export async function classifyFabric(dataUrl: string): Promise<FabricVerdict> {
   return null;
 }
 
-export type ProductGuess = { name: string; category: string } | null;
+export type ProductGuess = { name: string; category: string; colour: string } | null;
 
 /** Free AI look at a product photo: a short shop-style name and a category. Null if the AI is busy. */
 export async function suggestProduct(dataUrl: string, shopKind: string, categories: string[]): Promise<ProductGuess> {
@@ -53,7 +53,7 @@ export async function suggestProduct(dataUrl: string, shopKind: string, categori
   const cats = categories.slice(0, 30).map((c) => c.slice(0, 40)).join(", ");
   const prompt =
     `This is a product photo from a small Indian ${shopKind.slice(0, 40)} shop. ` +
-    'Reply with JSON only: {"name": "<short product name a shop would use, 2-5 words, with colour and material if visible, e.g. Maroon silk saree>", "category": "<one word or two>"}. ' +
+    'Reply with JSON only: {"name": "<short product name a shop would use, 2-5 words, with colour and material if visible, e.g. Maroon silk saree>", "category": "<one word or two>", "colour": "<main colour, one or two words>"}. ' +
     (cats ? `Prefer one of these categories if it fits: ${cats}.` : "");
   for (const model of MODELS) {
     try {
@@ -73,7 +73,7 @@ export async function suggestProduct(dataUrl: string, shopKind: string, categori
       if (!m) continue;
       const v = JSON.parse(m[0]);
       const name = String(v.name ?? "").trim().slice(0, 60);
-      if (name) return { name, category: String(v.category ?? "").trim().slice(0, 40) };
+      if (name) return { name, category: String(v.category ?? "").trim().slice(0, 40), colour: String(v.colour ?? "").trim().slice(0, 30) };
     } catch {
       // try the next model
     }
