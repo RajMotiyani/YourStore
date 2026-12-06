@@ -477,6 +477,33 @@ async function runAgent(shop: Shop, customer: Customer): Promise<{ reply: string
   return { reply: reply || "Sorry, I didn't get that. Could you say it again?", photos: ctx.photos };
 }
 
+const CONFIRM_WORDS = /^\s*(yes|yess+|yeah|yep|ok|okay|confirm|confirmed|done|sure|place( the)? order|haan|haa|ha|ji|haan ji|ji haan|theek hai|thik hai|ok confirm|yes confirm|yes please)\s*[.!👍🙏✅]*\s*$/i;
+
+/**
+ * "yes" right after the bot asked to confirm, with the items and address already saved:
+ * place the order in code. Fast, and works even when every AI is rate limited.
+ */
+async function quickConfirm(shop: Shop, customer: Customer, text: string): Promise<{ reply: string; photos: Photo[] } | null> {
+  if (!CONFIRM_WORDS.test(text)) return null;
+  const cart = await getCart(shop.id, customer.id);
+  if (!cart.items.length || !cart.delivery.name || !cart.delivery.address) return null;
+  const { data: lastBot } = await db()
+    .from("messages")
+    .select("body")
+    .eq("customer_id", customer.id)
+    .eq("role", "bot")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!lastBot || !/confirm|place (the |your )?order|proceed/i.test(lastBot.body ?? "")) return null;
+  const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).limit(150);
+  const ctx: ToolContext = { shop, customer, products: products ?? [], photos: [] };
+  const result = await runTool("place_order", {}, ctx);
+  if (!ctx.placed) return { reply: result.replace(/^Error:\s*/, "Sorry, ").replace(/ Tell the customer.*$/, ""), photos: [] };
+  const reply = `Thank you! 🙏 Your order #${ctx.placed.order_number} is ready. Please complete the payment to confirm it.\n\n${paymentInstructions(shop, ctx.placed)}\n\nTrack your order any time: ${trackUrl(ctx.placed)}`;
+  return { reply: toWhatsAppFormat(reply), photos: ctx.photos };
+}
+
 /** "Track my order": the latest order in detail (with a pay QR if unpaid), older ones in one line. */
 async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: string; photos: Photo[] }> {
   const { data } = await db()
@@ -553,6 +580,7 @@ export async function handleCustomerMessage(opts: {
   let photos: Photo[] = [];
   let options: string[] = [];
   let cta: Cta | undefined;
+  let quick: { reply: string; photos: Photo[] } | null = null;
   const choice = opts.text ? matchMenu(opts.text) : null;
   if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
     ({ reply, photos } = await trackOrders(shop, customer));
@@ -592,6 +620,8 @@ export async function handleCustomerMessage(opts: {
   } else if (/^\s*stop\s*$/i.test(opts.text)) {
     await db().from("customers").update({ opted_in: false }).eq("id", customer.id);
     reply = "You won't receive offers from us any more. You can still message us any time to order.";
+  } else if ((quick = await quickConfirm(shop, customer, opts.text))) {
+    ({ reply, photos } = quick);
   } else {
     try {
       ({ reply, photos } = await runAgent(shop, customer));
