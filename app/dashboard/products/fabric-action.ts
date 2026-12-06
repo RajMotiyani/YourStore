@@ -42,3 +42,41 @@ export async function classifyFabric(dataUrl: string): Promise<FabricVerdict> {
   }
   return null;
 }
+
+export type ProductGuess = { name: string; category: string } | null;
+
+/** Free AI look at a product photo: a short shop-style name and a category. Null if the AI is busy. */
+export async function suggestProduct(dataUrl: string, shopKind: string, categories: string[]): Promise<ProductGuess> {
+  await getOwnerShop(); // owners only
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || !/^data:image\/(jpeg|png|webp);base64,/.test(dataUrl) || dataUrl.length > 400_000) return null;
+  const cats = categories.slice(0, 30).map((c) => c.slice(0, 40)).join(", ");
+  const prompt =
+    `This is a product photo from a small Indian ${shopKind.slice(0, 40)} shop. ` +
+    'Reply with JSON only: {"name": "<short product name a shop would use, 2-5 words, with colour and material if visible, e.g. Maroon silk saree>", "category": "<one word or two>"}. ' +
+    (cats ? `Prefer one of these categories if it fits: ${cats}.` : "");
+  for (const model of MODELS) {
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) continue;
+      const j = await res.json();
+      const m = String(j?.choices?.[0]?.message?.content ?? "").match(/\{[\s\S]*\}/);
+      if (!m) continue;
+      const v = JSON.parse(m[0]);
+      const name = String(v.name ?? "").trim().slice(0, 60);
+      if (name) return { name, category: String(v.category ?? "").trim().slice(0, 40) };
+    } catch {
+      // try the next model
+    }
+  }
+  return null;
+}

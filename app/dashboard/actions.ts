@@ -166,6 +166,33 @@ async function uploadPhoto(supabase: Awaited<ReturnType<typeof getOwnerShop>>["s
   return storage.getPublicUrl(path).data.publicUrl;
 }
 
+/** "Add many photos": one product per call, so each upload stays small. Returns the new product's name. */
+export async function addPhotoProduct(form: FormData) {
+  const { supabase, shop, user } = await getOwnerShop();
+  const name = str(form, "name");
+  const price = Number(str(form, "price"));
+  if (!name) throw new Error("Name is missing");
+  if (!(price >= 0) || str(form, "price") === "") throw new Error("Price is missing");
+  const photo = form.get("photo");
+  const image_url = photo instanceof File && photo.size > 0 ? await uploadPhoto(supabase, user.id, photo) : "";
+  const { error } = await supabase.from("products").insert({
+    shop_id: shop.id,
+    name,
+    price,
+    category: str(form, "category"),
+    description: "",
+    image_url,
+    in_stock: true,
+  });
+  if (error) throw new Error(error.message);
+  return name;
+}
+
+/** Called once after a batch, so the list refreshes. */
+export async function refreshProducts() {
+  revalidatePath("/dashboard/products");
+}
+
 export async function toggleStock(form: FormData) {
   const { supabase } = await getOwnerShop();
   await supabase

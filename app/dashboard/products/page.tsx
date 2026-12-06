@@ -3,6 +3,7 @@ import { getOwnerShop } from "@/lib/shop";
 import { businessType } from "@/lib/businessTypes";
 import { ColourStudio } from "./colour-studio";
 import { AddOptionRow } from "./add-row";
+import { BulkPhotos } from "./bulk-photos";
 import { adjustShopStock, deleteProduct, importProducts, saveProduct, toggleStock } from "../actions";
 import { availableQty, rupees, stockLabel, type Product, type Variant } from "@/lib/types";
 
@@ -225,8 +226,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </>
       )}
 
+      <BulkPhotos word={word} shopKind={shop.business_type || "general"} categories={[...new Set(products.map((p) => p.category).filter(Boolean))]} />
       <form action={importProducts} className="card" style={{ marginTop: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Bulk add</h2>
+        <h2 style={{ marginTop: 0 }}>Bulk add by typing</h2>
         <p className="muted">One per line: name, price, category, description</p>
         <textarea name="csv" rows={5} placeholder={bt.sampleBulk} />
         <p><button>Add all</button></p>
