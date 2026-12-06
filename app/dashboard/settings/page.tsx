@@ -108,7 +108,11 @@ export default async function SettingsPage() {
           <h2 style={{ marginTop: 0 }}>Delivery and payment</h2>
           <div className="grid">
             <div className="field"><label>Delivery fee (₹)</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>
-            <div className="field"><label>Your UPI ID</label><input name="upi_id" defaultValue={shop.upi_id} placeholder="yourname@okicici" /></div>
+            <div className="field">
+              <label>Your UPI ID</label>
+              <input name="upi_id" defaultValue={shop.upi_id} placeholder="yourname@okicici" pattern="[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}" title="Like yourname@okicici or 9876543210@ybl" />
+              <div className="muted">Find it in GPay, PhonePe or Paytm under your profile. It always has an @, like 9876543210@ybl.</div>
+            </div>
             <div className="field">
               <label>Your UPI QR code (optional)</label>
               <input name="upi_qr" type="file" accept="image/*" />

@@ -40,6 +40,9 @@ export function appBase() {
   return u && !u.includes("your-app") ? u.replace(/\/$/, "") : "";
 }
 
+/** A real UPI ID looks like name@bank (e.g. raj@okicici, 9876543210@ybl). */
+export const isUpiId = (v: string | null | undefined) => /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}$/.test((v ?? "").trim());
+
 /** upi://pay link with the amount filled in. Any UPI app can read it from a QR code. */
 export function upiUri(shop: Shop, order: Order) {
   // Keep the UPI ID as-is (some UPI apps don't decode %40 for "@").
@@ -54,7 +57,7 @@ export function upiUri(shop: Shop, order: Order) {
  */
 export function paymentQrUrl(shop: Shop, order: Order): string | null {
   if (shop.upi_qr_url) return shop.upi_qr_url;
-  if (shop.upi_id) return `${appBase()}/api/pay/${order.id}/qr`;
+  if (isUpiId(shop.upi_id)) return `${appBase()}/api/pay/${order.id}/qr`;
   return null;
 }
 
@@ -64,9 +67,10 @@ export function paymentInstructions(shop: Shop, order: Order) {
   if (order.payment_url) {
     return `To confirm order #${order.order_number}, please pay *${amt}* here (UPI, cards, wallets):\n${order.payment_url}\n\nYour order is confirmed as soon as the payment goes through.`;
   }
-  if (shop.upi_id || shop.upi_qr_url) {
+  const upi = isUpiId(shop.upi_id) ? shop.upi_id.trim() : "";
+  if (upi || shop.upi_qr_url) {
     return [
-      `To confirm order #${order.order_number}, please pay *${amt}* by UPI${shop.upi_id ? ` to *${shop.upi_id}*` : ""} (scan the QR code${shop.upi_id ? " or pay the UPI ID" : ""} from GPay, PhonePe, Paytm or any UPI app).`,
+      `To confirm order #${order.order_number}, please pay *${amt}* by UPI${upi ? ` to *${upi}*` : ""} (scan the QR code${upi ? " or pay the UPI ID" : ""} from GPay, PhonePe, Paytm or any UPI app).`,
       `After paying, please send the payment screenshot here. Your order is confirmed once the shop checks the payment. 🙏`,
     ].join("\n\n");
   }
