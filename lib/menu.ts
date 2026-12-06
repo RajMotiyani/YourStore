@@ -69,13 +69,7 @@ export const isMenuRequest = (text: string) => /^\s*(menu|options|main menu)\s*[
 function stockList(shop: Shop, products: Product[]) {
   const live = products.filter((p) => availableQty(p) !== 0);
   if (live.length === 0) return "Sorry, everything is sold out right now. Please check again soon 🙏";
-  // A short teaser here; the full catalogue with photos and filters is on the shop page.
-  const top = live.slice(0, 6).map((p) => {
-    const opts = (p.variants ?? []).filter((v) => availableQty(p, v.name) !== 0).map((v) => v.name);
-    return `• ${p.name}: ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""}${opts.length ? ` (${opts.join(", ")})` : ""}`;
-  });
-  const more = live.length > 6 ? `\n…and ${live.length - 6} more` : "";
-  return `🛍️ See all ${live.length} items in stock with photos, prices and filters:\n${shopPageUrl(shop)}\n\nA few of them:\n${top.join("\n")}${more}\n\nAdd what you like to the cart there and send it, or just tell me here what you want.`;
+  return `🛍️ See everything in stock, with photos and prices:\n${shopPageUrl(shop)}`;
 }
 
 export function menuAnswer(key: Exclude<MenuKey, "track">, shop: Shop, products: Product[]): string {
