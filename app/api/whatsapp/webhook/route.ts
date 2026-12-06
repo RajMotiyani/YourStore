@@ -47,6 +47,9 @@ export async function POST(req: Request) {
 }
 
 async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
+  const t0 = Date.now();
+  const lap = (label: string) => console.log(`[webhook] timing ${label}: ${Date.now() - t0}ms`);
+  if (msg.sentAt) console.log(`[webhook] timing reached us ${Math.round(t0 / 1000 - msg.sentAt)}s after the customer sent it`);
   const db = supabaseAdmin() as any;
   const { data: shop } = await db
     .from("shops")
@@ -65,8 +68,10 @@ async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
     return;
   }
 
+  lap("shop found");
   const customer = await getOrCreateCustomer(shop.id, msg.from, msg.name);
   const result = await handleCustomerMessage({ shop: shop as Shop, customer, text: msg.text, waMessageId: msg.waMessageId });
+  lap("reply ready");
   if (!result) return;
   const withMenu = result.options.length > 0 && result.photos.length === 0;
   if (withMenu) {
@@ -90,4 +95,5 @@ async function processMessage(msg: ReturnType<typeof parseIncoming>[number]) {
   if (result.options.length > 0 && !withMenu) {
     await sendWhatsAppMenu(shop, msg.from, "Anything else? 👇", result.options).catch(() => {});
   }
+  lap("sent to WhatsApp");
 }

@@ -98,6 +98,7 @@ export type IncomingMessage = {
   waMessageId: string;
   name: string;
   text: string | null; // null when the message is not text (image, voice, sticker...)
+  sentAt: number; // unix seconds when the customer sent it (from Meta)
 };
 
 /** Pull the customer messages out of Meta's nested webhook payload. */
@@ -120,6 +121,7 @@ export function parseIncoming(payload: any): IncomingMessage[] {
           waMessageId: m.id,
           name: contact?.profile?.name ?? "",
           text,
+          sentAt: Number(m.timestamp) || 0,
         });
       }
     }
