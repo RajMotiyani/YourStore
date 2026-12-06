@@ -1,4 +1,4 @@
-import { availableQty, rupees, type Product, type Shop } from "./types";
+import { availableQty, type Product, type Shop } from "./types";
 
 /**
  * The customer menu: fixed choices the bot shows at the start of a chat (and when
