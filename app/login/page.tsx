@@ -53,6 +53,10 @@ export default function LoginPage() {
           <p className="au-back">
             <Link href="/">← See how DukaanBot works</Link>
           </p>
+          <p className="au-legal">
+            By creating an account you agree to our <Link href="/terms">Terms</Link> and{" "}
+            <Link href="/privacy">Privacy Policy</Link>.
+          </p>
         </div>
       </section>
     </main>

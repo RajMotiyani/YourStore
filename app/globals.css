@@ -598,3 +598,24 @@ a.secondary-link { background: #fff; color: var(--ink); border: 1px solid var(--
   .au-main { align-items: flex-start; padding: 28px 20px 40px; }
   .au-box h1 { font-size: 24px; }
 }
+
+/* Legal pages (privacy, terms, refund, contact, data deletion) */
+.lg { min-height: 100vh; display: flex; flex-direction: column; }
+.lg .lp-nav-in .spacer { flex: 1; }
+.lg-main { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; line-height: 1.65; font-size: 16px; }
+.lg-main h1 { font-size: clamp(28px, 5vw, 38px); margin: 0 0 6px; }
+.lg-main h2 { font-size: 20px; margin: 32px 0 8px; }
+.lg-main h3 { font-size: 16px; margin: 18px 0 6px; }
+.lg-main ul, .lg-main ol { padding-left: 22px; }
+.lg-main li { margin: 4px 0; }
+.lg-updated { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+.lg-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.lg-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin: 20px 0; }
+.lg-card { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; }
+a.lg-card:hover { border-color: var(--brand); box-shadow: 0 6px 18px rgba(18,140,126,.12); }
+.lg-card span:last-child { color: var(--muted); font-size: 14px; }
+.lg-ico { font-size: 24px; }
+.lg-note { color: var(--muted); }
+.lp-foot-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.au-legal { text-align: center; font-size: 13px; color: var(--muted); margin-top: 16px; }
+.au-legal a { color: inherit; }

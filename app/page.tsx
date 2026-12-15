@@ -188,7 +188,13 @@ export default function Home() {
         <div className="lp-in lp-foot-in">
           <span className="lp-logo"><span className="lp-logo-mark">D</span> DukaanBot</span>
           <span>Made with ❤️ for India&apos;s small shops</span>
-          <Link href="/login">Shop owner login</Link>
+          <nav className="lp-foot-links">
+            <Link href="/login">Shop owner login</Link>
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/refund">Refunds</Link>
+            <Link href="/contact">Contact</Link>
+          </nav>
         </div>
       </footer>
     </div>
