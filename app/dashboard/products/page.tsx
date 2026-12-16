@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
+import { getT } from "@/lib/lang";
 import { businessType } from "@/lib/businessTypes";
 import { ColourStudio } from "./colour-studio";
 import { AddOptionRow } from "./add-row";
@@ -13,6 +14,7 @@ const MORE_ROWS = 20; // extra rows that "+ Add another" reveals one by one
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ edit?: string; saved?: string }> }) {
   const { edit, saved } = await searchParams;
   const { supabase, shop } = await getOwnerShop();
+  const { t } = await getT();
   const bt = businessType(shop.business_type);
   const { data } = await supabase.from("products").select("*").eq("shop_id", shop.id).order("category").order("name");
   const products = (data ?? []) as Product[];
@@ -27,7 +29,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <h1>Catalogue</h1>
+      <h1>{t("Catalogue")}</h1>
       {!shop.business_type && (
         <div className="notice">
           Tell us what kind of shop you run in <Link href="/dashboard/settings">Settings</Link> and this page will show the

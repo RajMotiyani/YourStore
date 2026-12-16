@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
+import { getT } from "@/lib/lang";
 
 export default async function ChatsPage() {
   const { supabase, shop } = await getOwnerShop();
@@ -11,11 +12,12 @@ export default async function ChatsPage() {
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(100);
   const customers = data ?? [];
+  const { t } = await getT();
   return (
     <>
-      <h1>Chats</h1>
+      <h1>{t("Chats")}</h1>
       {customers.length === 0 ? (
-        <p className="muted">No customer chats yet. They appear here once customers message your WhatsApp number.</p>
+        <p className="muted">{t("No customer chats yet. They appear here once customers message your WhatsApp number.")}</p>
       ) : (
         <div className="db-chats">
           {customers.map((c) => (
@@ -31,7 +33,7 @@ export default async function ChatsPage() {
                     ? new Date(c.last_message_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
                     : ""}
                 </div>
-                {c.bot_paused ? <span className="pill awaiting_payment">⏸ Bot paused</span> : <span className="pill">Bot</span>}
+                {c.bot_paused ? <span className="pill awaiting_payment">{t("⏸ Bot paused")}</span> : <span className="pill">{t("Bot")}</span>}
               </div>
             </Link>
           ))}

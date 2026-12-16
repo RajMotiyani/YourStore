@@ -1,23 +1,31 @@
 import { brandStyle, themeMode } from "@/lib/theme";
+import { helpLink } from "@/lib/company";
 import { MobileNav, SideNav } from "./nav";
 import { Tour } from "./tour";
+import { LangProvider } from "./lang";
+import type { Lang } from "@/lib/i18n";
 
 export function DashboardShell({
   shop,
   logout,
+  lang = "en",
   children,
 }: {
   shop: { id: string; name: string; theme_color?: string; theme_mode?: string };
   logout: () => Promise<void>;
+  lang?: Lang;
   children: React.ReactNode;
 }) {
   const shopUrl = `/shop/${shop.id}`;
+  const help = helpLink(`Hi, I need help with DukaanBot. My shop: ${shop.name}`);
   return (
-    <div className="db" data-mode={themeMode(shop)} style={brandStyle(shop)}>
-      <SideNav shopName={shop.name} shopUrl={shopUrl} logout={logout} />
-      <MobileNav shopName={shop.name} shopUrl={shopUrl} />
+    <LangProvider lang={lang}>
+    <div className="db" data-mode={themeMode(shop)} style={brandStyle(shop)} lang={lang}>
+      <SideNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} logout={logout} />
+      <MobileNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} />
       <main className="db-main">{children}</main>
       <Tour shopId={shop.id} shopName={shop.name} />
     </div>
+    </LangProvider>
   );
 }

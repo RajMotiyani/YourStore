@@ -1,7 +1,7 @@
 import { isUpiId } from "./payments";
 import type { Shop } from "./types";
 
-export type SetupStep = { id: string; label: string; hint: string; href: string; done: boolean; optional?: boolean };
+export type SetupStep = { id: string; label: string; hint: string; vars?: Record<string, number>; href: string; done: boolean; optional?: boolean };
 
 /** The "Get started" checklist. Each step ticks itself off from the shop's real data. */
 export function setupSteps(shop: Shop, productCount: number, triedBot: boolean): SetupStep[] {
@@ -23,7 +23,8 @@ export function setupSteps(shop: Shop, productCount: number, triedBot: boolean):
     {
       id: "products",
       label: "Add at least 3 products",
-      hint: `With photos, prices and sizes or options. ${Math.min(productCount, 3)} of 3 added.`,
+      hint: "With photos, prices and sizes or options. {n} of 3 added.",
+      vars: { n: Math.min(productCount, 3) },
       href: "/dashboard/products",
       done: productCount >= 3,
     },

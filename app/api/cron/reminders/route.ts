@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendWhatsAppText } from "@/lib/whatsapp";
+import { botAllowed, getBilling } from "@/lib/billing";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
     const c = cart.customers;
     const shop = cart.shops;
     if (!shop?.bot_enabled || c.bot_paused || c.is_test) continue;
+    if (!botAllowed(await getBilling(db, shop.id))) continue;
     if (!c.last_message_at || new Date(c.last_message_at).getTime() < now - 23 * 3600_000) continue;
     const age = (now - new Date(cart.updated_at).getTime()) / 3600_000;
     if (cart.reminders_sent === 1 && age < 20) continue;

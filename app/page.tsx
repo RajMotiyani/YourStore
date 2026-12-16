@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/app/brand";
 import { DEMO_SHOPS } from "@/lib/demo";
 import { businessType } from "@/lib/businessTypes";
 import ShopNights from "./shop-nights";
@@ -32,7 +33,7 @@ export default function Home() {
       <header className="lp-nav">
         <div className="lp-in lp-nav-in">
           <Link href="/" className="lp-logo">
-            <span className="lp-logo-mark">D</span> DukaanBot
+            <BrandLogo />
           </Link>
           <nav className="lp-links">
             <a href="#how">How it works</a>
@@ -186,7 +187,7 @@ export default function Home() {
 
       <footer className="lp-foot">
         <div className="lp-in lp-foot-in">
-          <span className="lp-logo"><span className="lp-logo-mark">D</span> DukaanBot</span>
+          <span className="lp-logo"><BrandLogo /></span>
           <span>Made with ❤️ for India&apos;s small shops</span>
           <nav className="lp-foot-links">
             <Link href="/login">Shop owner login</Link>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BrandLogo } from "@/app/brand";
 import { COMPANY } from "@/lib/company";
 
 export const LEGAL_LINKS = [
@@ -24,7 +25,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
       <header className="lp-nav">
         <div className="lp-in lp-nav-in">
           <Link href="/" className="lp-logo">
-            <span className="lp-logo-mark">D</span> {COMPANY.brand}
+            <BrandLogo />
           </Link>
           <span className="spacer" />
           <Link href="/login" className="lp-nav-login">Shop owner login</Link>
@@ -37,7 +38,7 @@ export function LegalPage({ title, children }: { title: string; children: React.
       </main>
       <footer className="lp-foot">
         <div className="lp-in lp-foot-in">
-          <span className="lp-logo"><span className="lp-logo-mark">D</span> {COMPANY.brand}</span>
+          <span className="lp-logo"><BrandLogo /></span>
           <nav className="lg-links">
             {LEGAL_LINKS.map((l) => (
               <Link key={l.href} href={l.href}>{l.label}</Link>

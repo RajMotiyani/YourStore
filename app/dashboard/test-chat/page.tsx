@@ -1,10 +1,12 @@
 import { getOwnerShop } from "@/lib/shop";
+import { getT } from "@/lib/lang";
 import { resetTestChat, sendTestMessage } from "../actions";
 import { TEST_NUMBER } from "@/lib/types";
 import { TestChat } from "./form";
 
 export default async function TestChatPage() {
   const { supabase, shop } = await getOwnerShop();
+  const { t } = await getT();
   const { data: customer } = await supabase
     .from("customers")
     .select("id")
@@ -17,7 +19,7 @@ export default async function TestChatPage() {
 
   return (
     <>
-      <h1>Test the bot</h1>
+      <h1>{t("Test the bot")}</h1>
       <p className="muted">
         Chat with your bot exactly as a customer would, without WhatsApp. It replies in the language the customer
         writes in (English, Hindi, Hinglish...). Ask prices, place an order. Test orders show up on the Orders page.

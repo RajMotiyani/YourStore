@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useT } from "./lang";
 
 type Step = { target?: string; title: string; text: string };
 
 const STEPS = (shopName: string): Step[] => [
   {
-    title: `Welcome, ${shopName}! 👋`,
+    title: "Welcome, {shop}! 👋",
     text: "This is your shop's control room. Your WhatsApp assistant greets customers, shows your products, takes orders and sends the UPI QR, day and night. Here's a 1-minute tour.",
   },
   { target: "orders", title: "📦 Orders", text: "Every order the bot takes lands here. Check the payment, then move it along with one tap: Paid → Preparing → Out for delivery → Delivered. The customer gets a WhatsApp update each time." },
@@ -34,7 +35,8 @@ function find(target?: string): HTMLElement | null {
 /** Guided tour: shows once on the first visit, and again from "Take a quick tour". */
 export function Tour({ shopId, shopName }: { shopId: string; shopName: string }) {
   const key = `db-tour-done:${shopId}`;
-  const steps = useMemo(() => STEPS(shopName), [shopName]);
+  const t = useT();
+  const steps = useMemo(() => STEPS(shopName).map((s) => ({ ...s, title: t(s.title, { shop: shopName }), text: t(s.text) })), [shopName, t]);
   const [i, setI] = useState<number | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
 
@@ -86,10 +88,10 @@ export function Tour({ shopId, shopName }: { shopId: string; shopName: string })
         <h3>{step.title}</h3>
         <p>{step.text}</p>
         <div className="row">
-          {!last && <button type="button" className="db-ghost" onClick={close}>Skip tour</button>}
+          {!last && <button type="button" className="db-ghost" onClick={close}>{t("Skip tour")}</button>}
           <span className="spacer" />
-          {i > 0 && <button type="button" className="secondary" onClick={() => setI(i - 1)}>Back</button>}
-          <button type="button" onClick={() => (last ? close() : setI(i + 1))}>{last ? "Let's go! 🚀" : "Next"}</button>
+          {i > 0 && <button type="button" className="secondary" onClick={() => setI(i - 1)}>{t("Back")}</button>}
+          <button type="button" onClick={() => (last ? close() : setI(i + 1))}>{last ? t("Let's go! 🚀") : t("Next")}</button>
         </div>
       </div>
     </div>

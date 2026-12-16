@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useT } from "./lang";
 
 /** Copy / share the public shop link. */
 export function ShareShop({ path, shopName }: { path: string; shopName: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -11,12 +13,12 @@ export function ShareShop({ path, shopName }: { path: string; shopName: string }
   return (
     <div className="db-share">
       <div>
-        <b>Share your shop</b>
-        <div className="muted">Post it in your WhatsApp status, groups and Instagram bio.</div>
+        <b>{t("Share your shop")}</b>
+        <div className="muted">{t("Post it in your WhatsApp status, groups and Instagram bio.")}</div>
       </div>
       <div className="row">
         <a className="btn db-wa" href={`https://wa.me/?text=${encodeURIComponent(text())}`} target="_blank" rel="noreferrer">
-          Share on WhatsApp
+          {t("Share on WhatsApp")}
         </a>
         <button
           className="secondary"
@@ -29,7 +31,7 @@ export function ShareShop({ path, shopName }: { path: string; shopName: string }
             } catch {}
           }}
         >
-          {copied ? "✓ Copied" : "Copy link"}
+          {copied ? t("✓ Copied") : t("Copy link")}
         </button>
       </div>
     </div>

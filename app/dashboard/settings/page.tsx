@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
+import { getT } from "@/lib/lang";
 import { saveSettings } from "../actions";
 import { BUSINESS_TYPE_LIST } from "@/lib/businessTypes";
 import { THEME_COLORS, THEME_MODES, brandColor, themeMode } from "@/lib/theme";
@@ -10,12 +12,13 @@ import { signupConfig } from "@/lib/connect";
 
 export default async function SettingsPage() {
   const { shop } = await getOwnerShop();
+  const { t } = await getT();
   const signup = signupConfig();
   const graphVersion = process.env.GRAPH_API_VERSION || "v23.0";
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://YOUR-APP.vercel.app").trim().replace(/\/+$/, "");
   return (
     <>
-      <h1>Settings</h1>
+      <div className="row"><h1>{t("Settings")}</h1><span className="spacer" /><Link href="/dashboard/plan" className="db-top-btn">💳 {t("My plan")}</Link></div>
       <form action={saveSettings}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>🎨 Look and feel</h2>

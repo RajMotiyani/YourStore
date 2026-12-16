@@ -9,6 +9,7 @@ import { sendWhatsAppText } from "./whatsapp";
 import { businessType } from "./businessTypes";
 import { isGreeting, isMenuRequest, isTrackRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl, stockInvite } from "./menu";
 import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
+import { botAllowed, getBilling } from "./billing";
 
 const db = () => supabaseAdmin() as any;
 
@@ -679,6 +680,8 @@ export async function handleCustomerMessage(opts: {
   await db().from("customers").update({ last_message_at: new Date().toISOString() }).eq("id", customer.id);
 
   if (!shop.bot_enabled) return null;
+  // DukaanBot plan ran out (trial or ₹99 month + grace): stay quiet; the owner sees a Pay banner in the dashboard.
+  if (!botAllowed(await getBilling(db(), shop.id))) return null;
   if (customer.bot_paused) {
     // The owner took over. Resume by itself once the shop side has been quiet for a while.
     const { data: last } = await db()

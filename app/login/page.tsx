@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { BrandLogo } from "@/app/brand";
 import { useActionState } from "react";
 import { login } from "./actions";
 
@@ -10,7 +11,7 @@ export default function LoginPage() {
       <section className="au-side">
         <div className="lp-stars" aria-hidden />
         <Link href="/" className="lp-logo au-logo">
-          <span className="lp-logo-mark">D</span> DukaanBot
+          <BrandLogo />
         </Link>
         <div className="au-side-copy">
           <span className="lp-badge"><span className="lp-dot" /> Your shop, open 24×7</span>

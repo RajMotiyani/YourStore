@@ -3,6 +3,7 @@ import { setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
 import { GettingStarted } from "./getting-started";
 import type { SetupStep } from "@/lib/onboarding";
+import { translator, type Lang, type T } from "@/lib/i18n";
 import { ORDER_STATUSES, STATUS_LABEL, availableQty, statusLabel, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
 
 export type OrderRow = Order & { customers: { id: string; name: string; wa_number: string; is_test: boolean } };
@@ -25,13 +26,14 @@ const inr = (n: number) => rupees(Math.round(n));
 const fmt = (d: string) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const istDay = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 
-function greeting() {
+function greeting(t: T) {
   const h = Number(new Date().toLocaleString("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return t(h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening");
 }
 
 export function OrdersView({
   shop,
+  lang = "en",
   orders,
   products,
   paused = [],
@@ -42,6 +44,7 @@ export function OrdersView({
   warn,
 }: {
   shop: { id: string; name: string; welcome_message?: string };
+  lang?: Lang;
   orders: OrderRow[];
   products: Product[];
   paused?: { id: string; name: string; wa_number: string }[];
@@ -51,6 +54,7 @@ export function OrdersView({
   saved?: string;
   warn?: string;
 }) {
+  const t = translator(lang);
   const today = istDay(new Date());
   const weekAgo = Date.now() - 7 * 86400_000;
   const real = orders.filter((o) => !o.customers?.is_test);
@@ -88,25 +92,25 @@ export function OrdersView({
 
   return (
     <>
-      {saved && <div className="notice ok">✓ Settings saved.</div>}
+      {saved && <div className="notice ok">{t("✓ Settings saved.")}</div>}
       {warn && <div className="notice">⚠️ {warn}</div>}
 
       <div className="db-hello">
-        <h1>{greeting()} 👋</h1>
+        <h1>{greeting(t)} 👋</h1>
       </div>
 
       {steps.length > 0 && <GettingStarted shopId={shop.id} steps={steps} />}
 
       <div className="db-stats">
-        <div className="db-stat main"><span>Sales today</span><b>{inr(salesToday)}</b></div>
-        <div className="db-stat"><span>Last 7 days</span><b>{inr(salesWeek)}</b></div>
-        <div className="db-stat"><span>New orders today</span><b>{ordersToday}</b></div>
+        <div className="db-stat main"><span>{t("Sales today")}</span><b>{inr(salesToday)}</b></div>
+        <div className="db-stat"><span>{t("Last 7 days")}</span><b>{inr(salesWeek)}</b></div>
+        <div className="db-stat"><span>{t("New orders today")}</span><b>{ordersToday}</b></div>
       </div>
 
       {paused.length > 0 && (
         <div className="card db-paused">
-          <b>⏸ Bot paused in {paused.length} chat{paused.length > 1 ? "s" : ""}</b>
-          <div className="muted">You replied or took over, so the bot is staying quiet there. It resumes by itself 2 minutes after the last reply from the shop, or tap Resume now.</div>
+          <b>{lang === "hi" ? t("⏸ Bot paused in {n} chats", { n: paused.length }) : `⏸ Bot paused in ${paused.length} chat${paused.length > 1 ? "s" : ""}`}</b>
+          <div className="muted">{t("You replied or took over, so the bot is staying quiet there. It resumes by itself 2 minutes after the last reply from the shop, or tap Resume now.")}</div>
           {paused.map((c) => (
             <div key={c.id} className="row db-paused-row">
               <Link href={`/dashboard/chats/${c.id}`}>{c.name || "+" + c.wa_number}</Link>
@@ -114,7 +118,7 @@ export function OrdersView({
               <form action={setBotPaused}>
                 <input type="hidden" name="customer_id" value={c.id} />
                 <input type="hidden" name="paused" value="false" />
-                <button>▶ Resume bot</button>
+                <button>{t("▶ Resume bot")}</button>
               </form>
             </div>
           ))}
@@ -123,20 +127,20 @@ export function OrdersView({
 
       {(toPay > 0 || toPack > 0 || toDeliver > 0) && (
         <div className="db-todo">
-          {toPay > 0 && <Link href={href("awaiting_payment")} className="db-todo-item warn"><b>{toPay}</b> waiting for payment</Link>}
-          {toPack > 0 && <Link href={href("paid")} className="db-todo-item"><b>{toPack}</b> paid, to pack</Link>}
-          {toDeliver > 0 && <Link href={href("todo")} className="db-todo-item"><b>{toDeliver}</b> to deliver</Link>}
+          {toPay > 0 && <Link href={href("awaiting_payment")} className="db-todo-item warn"><b>{toPay}</b> {t("waiting for payment")}</Link>}
+          {toPack > 0 && <Link href={href("paid")} className="db-todo-item"><b>{toPack}</b> {t("paid, to pack")}</Link>}
+          {toDeliver > 0 && <Link href={href("todo")} className="db-todo-item"><b>{toDeliver}</b> {t("to deliver")}</Link>}
         </div>
       )}
 
       {low.length > 0 && (
         <div className="card db-low">
-          <b>⚠️ Running low</b>
+          <b>{t("⚠️ Running low")}</b>
           <ul>
             {low.map((x) => (
               <li key={x.label}>
                 <Link href={`/dashboard/products?edit=${x.p.id}`}>{x.label}</Link>{" "}
-                <span className={x.qty === 0 ? "error" : "muted"}>{x.qty === 0 ? "sold out" : `${x.qty} left`}</span>
+                <span className={x.qty === 0 ? "error" : "muted"}>{x.qty === 0 ? t("sold out") : t("{n} left", { n: x.qty as number })}</span>
               </li>
             ))}
           </ul>
@@ -145,25 +149,25 @@ export function OrdersView({
 
       {!shop.welcome_message?.trim() && steps.length === 0 && (
         <Link href="/dashboard/settings#welcome" className="card db-nudge">
-          <b>👋 Write your welcome message</b>
-          <span className="muted">Choose from ready-made examples with your shop name. Customers see it when they say Hi.</span>
+          <b>{t("👋 Write your welcome message")}</b>
+          <span className="muted">{t("Choose from ready-made examples with your shop name. Customers see it when they say Hi.")}</span>
         </Link>
       )}
 
       <ShareShop path={`/shop/${shop.id}`} shopName={shop.name} />
 
-      <h2>Orders</h2>
+      <h2>{t("Orders")}</h2>
       <form className="db-search" action="/dashboard">
         {filter && <input type="hidden" name="status" value={filter} />}
-        <input name="q" defaultValue={q} placeholder="Search by name, phone or order #" type="search" />
-        <button className="secondary">Search</button>
+        <input name="q" defaultValue={q} placeholder={t("Search by name, phone or order #")} type="search" />
+        <button className="secondary">{t("Search")}</button>
       </form>
       <div className="db-chips">
         {FILTERS.map((x) => {
           const n = orders.filter(x.match).length;
           return (
             <Link key={x.id} href={href(x.id)} className={`db-chip${x.id === f.id ? " on" : ""}`}>
-              {x.label}{x.id ? ` ${n}` : ""}
+              {t(x.label)}{x.id ? ` ${n}` : ""}
             </Link>
           );
         })}
@@ -171,21 +175,21 @@ export function OrdersView({
 
       {orders.length === 0 ? (
         <div className="card db-empty">
-          <b>No orders yet</b>
-          <p className="muted">Share your shop link above, or place a practice order in <Link href="/dashboard/test-chat">Test bot</Link>.</p>
+          <b>{t("No orders yet")}</b>
+          <p className="muted">{t("Share your shop link above, or place a practice order in {test}.").split("{test}").map((p, i) => (i ? <span key={i}><Link href="/dashboard/test-chat">{t("Test bot")}</Link>{p}</span> : p))}</p>
         </div>
       ) : shown.length === 0 ? (
-        <p className="muted">No orders match. <Link href="/dashboard">Show all</Link></p>
+        <p className="muted">{t("No orders match.")} <Link href="/dashboard">{t("Show all")}</Link></p>
       ) : (
         <div className="db-orders">
-          {shown.map((o) => <OrderCard key={o.id} o={o} />)}
+          {shown.map((o) => <OrderCard key={o.id} o={o} t={t} />)}
         </div>
       )}
     </>
   );
 }
 
-function OrderCard({ o }: { o: OrderRow }) {
+function OrderCard({ o, t }: { o: OrderRow; t: T }) {
   const pickup = o.delivery?.method === "pickup";
   const next =
     pickup && o.status === "preparing"
@@ -194,20 +198,20 @@ function OrderCard({ o }: { o: OrderRow }) {
         ? { to: "delivered" as OrderStatus, label: "🎉 Mark collected", hint: "Customer picked it up." }
         : NEXT[o.status];
   const phone = o.customers?.is_test ? "" : o.customers?.wa_number ?? "";
-  const name = o.delivery?.name || o.customers?.name || "Customer";
+  const name = o.delivery?.name || o.customers?.name || t("Customer");
   return (
     <article className={`db-order s-${o.status}`}>
       <header>
         <b>#{o.order_number}</b>
         <span className="muted">{fmt(o.created_at)}</span>
         <span className="spacer" />
-        <span className={`pill ${o.status}`}>{statusLabel(o.status, pickup)}</span>
+        <span className={`pill ${o.status}`}>{t(statusLabel(o.status, pickup))}</span>
       </header>
 
       <div className="db-order-who">
         <div>
           <Link href={`/dashboard/chats/${o.customers?.id}`} className="db-order-name">{name}</Link>
-          <div className="muted">{o.customers?.is_test ? "Test order" : `+${phone}`}</div>
+          <div className="muted">{o.customers?.is_test ? t("Test order") : `+${phone}`}</div>
         </div>
         {phone && (
           <div className="row">
@@ -224,13 +228,13 @@ function OrderCard({ o }: { o: OrderRow }) {
             <span>{rupees(i.price * i.qty)}</span>
           </li>
         ))}
-        {Number(o.delivery_fee) > 0 && <li className="muted"><span>Delivery</span><span>{rupees(o.delivery_fee)}</span></li>}
-        <li className="db-order-total"><span>Total</span><b>{rupees(o.total)}</b></li>
+        {Number(o.delivery_fee) > 0 && <li className="muted"><span>{t("Delivery")}</span><span>{rupees(o.delivery_fee)}</span></li>}
+        <li className="db-order-total"><span>{t("Total")}</span><b>{rupees(o.total)}</b></li>
       </ul>
 
       {(o.delivery?.method === "pickup" || o.delivery?.address || o.delivery?.date || o.delivery?.notes) && (
         <div className="db-order-addr">
-          {o.delivery?.method === "pickup" ? <b>🏪 Pickup from shop</b> : <>📍 {o.delivery?.address}</>}
+          {o.delivery?.method === "pickup" ? <b>{t("🏪 Pickup from shop")}</b> : <>📍 {o.delivery?.address}</>}
           {(o.delivery?.date || o.delivery?.notes) && <div className="muted">{[o.delivery?.date, o.delivery?.notes].filter(Boolean).join(" · ")}</div>}
         </div>
       )}
@@ -240,22 +244,22 @@ function OrderCard({ o }: { o: OrderRow }) {
           <form action={setOrderStatus}>
             <input type="hidden" name="id" value={o.id} />
             <input type="hidden" name="status" value={next.to} />
-            <button className="db-next" title={next.hint}>{next.label}</button>
+            <button className="db-next" title={next.hint}>{t(next.label)}</button>
           </form>
         )}
         <details className="db-more">
-          <summary>More</summary>
+          <summary>{t("More")}</summary>
           {/* key: re-create the form when the status changes, so the dropdown shows the new status */}
           <form key={`${o.id}-${o.status}`} action={setOrderStatus} className="row">
             <input type="hidden" name="id" value={o.id} />
             <select name="status" defaultValue={o.status} aria-label="Change status">
-              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s, pickup)}</option>)}
+              {ORDER_STATUSES.map((s) => <option key={s} value={s}>{t(statusLabel(s, pickup))}</option>)}
             </select>
-            <button className="secondary">Change</button>
+            <button className="secondary">{t("Change")}</button>
           </form>
           <div className="row">
-            <a href={`/track/${o.id}`} target="_blank" rel="noreferrer">Tracking page ↗</a>
-            {o.payment_url && <a href={o.payment_url} target="_blank" rel="noreferrer">Payment link ↗</a>}
+            <a href={`/track/${o.id}`} target="_blank" rel="noreferrer">{t("Tracking page ↗")}</a>
+            {o.payment_url && <a href={o.payment_url} target="_blank" rel="noreferrer">{t("Payment link ↗")}</a>}
           </div>
         </details>
       </footer>
