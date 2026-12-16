@@ -33,6 +33,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     db.from("customers").select("shop_id, last_message_at, is_test").eq("is_test", false).not("last_message_at", "is", null).limit(20000),
     db.auth.admin.listUsers({ perPage: 1000 }),
   ]);
+  const { data: problems } = await db.from("app_errors").select("*").gt("created_at", new Date(Date.now() - DAY).toISOString()).order("created_at", { ascending: false }).limit(15);
   const billing = new Map<string, BillingRow>((billR.data ?? []).map((b: BillingRow) => [b.shop_id, b]));
   const emails = new Map<string, string>((usersR.data?.users ?? []).map((u: { id: string; email?: string }) => [u.id, u.email ?? ""]));
 
@@ -73,6 +74,20 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </header>
       <main className="adm-main">
         {err && <div className="notice">⚠️ {err.message}{/shop_billing/.test(err.message) ? " — run supabase/012_billing.sql in Supabase → SQL Editor." : ""}</div>}
+        {(problems ?? []).length > 0 && (
+          <div className="card adm-problems">
+            <b>⚠️ {problems.length === 15 ? "15+" : problems.length} problem{problems.length === 1 ? "" : "s"} in the last 24 hours</b>
+            <ul>
+              {problems.map((p: any) => (
+                <li key={p.id}>
+                  <span className="muted">{ago(p.created_at)}</span> <b>{p.kind}</b>
+                  {p.shop_id && <> · {(shopsR.data ?? []).find((x: any) => x.id === p.shop_id)?.name ?? "a shop"}</>}
+                  <div className="muted adm-err">{p.message}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="db-stats adm-stats">
           <div className="db-stat main"><span>Shops</span><b>{rows.length}</b></div>
           <div className="db-stat"><span>On trial</span><b>{count("trial")}</b></div>

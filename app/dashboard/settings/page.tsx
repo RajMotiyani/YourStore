@@ -21,18 +21,18 @@ export default async function SettingsPage() {
       <div className="row"><h1>{t("Settings")}</h1><span className="spacer" /><Link href="/dashboard/plan" className="db-top-btn">💳 {t("My plan")}</Link></div>
       <form action={saveSettings}>
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>🎨 Look and feel</h2>
-          <p className="muted" style={{ marginTop: 0 }}>Your brand colour is used on this dashboard, your shop page and the order tracking page.</p>
+          <h2 style={{ marginTop: 0 }}>{t("🎨 Look and feel")}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>{t("Your brand colour is used on this dashboard, your shop page and the order tracking page.")}</p>
           <div className="field">
-            <label>Brand colour</label>
+            <label>{t("Brand colour")}</label>
             <div className="db-swatches">
-              {THEME_COLORS.map((t) => (
-                <label key={t.color} className="db-swatch" title={t.name}>
-                  <input type="radio" name="theme_color" value={t.color} defaultChecked={brandColor(shop) === t.color} />
-                  <span style={{ background: t.color }} />
+              {THEME_COLORS.map((c) => (
+                <label key={c.color} className="db-swatch" title={c.name}>
+                  <input type="radio" name="theme_color" value={c.color} defaultChecked={brandColor(shop) === c.color} />
+                  <span style={{ background: c.color }} />
                 </label>
               ))}
-              {!THEME_COLORS.some((t) => t.color === brandColor(shop)) && (
+              {!THEME_COLORS.some((c) => c.color === brandColor(shop)) && (
                 <label className="db-swatch" title="Your colour">
                   <input type="radio" name="theme_color" value={brandColor(shop)} defaultChecked />
                   <span style={{ background: brandColor(shop) }} />
@@ -41,12 +41,12 @@ export default async function SettingsPage() {
             </div>
           </div>
           <div className="field">
-            <label>Dashboard mode</label>
+            <label>{t("Dashboard mode")}</label>
             <div className="db-modes">
               {THEME_MODES.map((m) => (
                 <label key={m.id} className="db-mode">
                   <input type="radio" name="theme_mode" value={m.id} defaultChecked={themeMode(shop) === m.id} />
-                  <span>{m.label}</span>
+                  <span>{t(m.label)}</span>
                 </label>
               ))}
             </div>
@@ -54,41 +54,41 @@ export default async function SettingsPage() {
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Shop</h2>
+          <h2 style={{ marginTop: 0 }}>{t("Shop")}</h2>
           <div className="field">
-            <label>What kind of shop is it? (changes the catalogue fields and how the bot sells)</label>
+            <label>{t("What kind of shop is it? (changes the catalogue fields and how the bot sells)")}</label>
             <select name="business_type" defaultValue={shop.business_type ?? ""} required>
-              <option value="" disabled>Choose one</option>
-              {BUSINESS_TYPE_LIST.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              <option value="" disabled>{t("Choose one")}</option>
+              {BUSINESS_TYPE_LIST.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
             </select>
           </div>
           <div className="grid">
-            <div className="field"><label>Shop name</label><input name="name" defaultValue={shop.name} /></div>
-            <div className="field"><label>City</label><input name="city" defaultValue={shop.city} /></div>
-            <div className="field"><label>Languages customers use</label><input name="languages" defaultValue={shop.languages} /></div>
-            <div className="field"><label>Opening hours</label><input name="hours" defaultValue={shop.hours} placeholder="10 AM to 9 PM, closed Monday" /></div>
+            <div className="field"><label>{t("Shop name")}</label><input name="name" defaultValue={shop.name} /></div>
+            <div className="field"><label>{t("City")}</label><input name="city" defaultValue={shop.city} /></div>
+            <div className="field"><label>{t("Languages customers use")}</label><input name="languages" defaultValue={shop.languages} /></div>
+            <div className="field"><label>{t("Opening hours")}</label><input name="hours" defaultValue={shop.hours} placeholder="10 AM to 9 PM, closed Monday" /></div>
           </div>
-          <div className="field"><label>About the shop (the bot uses this)</label><textarea name="description" defaultValue={shop.description} placeholder="Home bakery in Kothrud. 100% eggless. Orders need 24 hours notice." /></div>
-          <div className="field"><label>Extra instructions for the bot</label><textarea name="extra_instructions" defaultValue={shop.extra_instructions} placeholder="Custom cake designs: hand over to me. Minimum order ₹300." /></div>
+          <div className="field"><label>{t("About the shop (the bot uses this)")}</label><textarea name="description" defaultValue={shop.description} placeholder="Home bakery in Kothrud. 100% eggless. Orders need 24 hours notice." /></div>
+          <div className="field"><label>{t("Extra instructions for the bot")}</label><textarea name="extra_instructions" defaultValue={shop.extra_instructions} placeholder="Custom cake designs: hand over to me. Minimum order ₹300." /></div>
         </div>
 
         <div className="card" id="welcome">
-          <h2 style={{ marginTop: 0 }}>👋 Welcome message</h2>
+          <h2 style={{ marginTop: 0 }}>{t("👋 Welcome message")}</h2>
           <p className="muted" style={{ marginTop: 0 }}>
-            Sent when a customer says Hi, Hello or Namaste, with the menu buttons below it.
+            {t("Sent when a customer says Hi, Hello or Namaste, with the menu buttons below it.")}
           </p>
           <WelcomeEditor initial={shop.welcome_message ?? ""} examplesByType={Object.fromEntries(["clothing", "bakery", "grocery", "restaurant", "laundry", "other", ""].map((t) => [t, welcomeExamples({ ...shop, business_type: t })]))} />
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Customer menu</h2>
+          <h2 style={{ marginTop: 0 }}>{t("Customer menu")}</h2>
           <p className="muted">
             When a customer starts a chat (or types <b>menu</b>), the bot shows buttons: See items in stock, Offers, Call the
             shop and Instagram page. A button only appears once you fill in its box below. &quot;See items in stock&quot; links to{" "}
             <a href={`/shop/${shop.id}`} target="_blank" rel="noreferrer">your shop page</a>, where customers see photos, filter and add to cart.
           </p>
           <div className="grid">
-            <div className="field"><label>Shop phone number (for the Call button)</label><input name="shop_phone" defaultValue={shop.shop_phone ?? ""} placeholder="9876543210" /></div>
+            <div className="field"><label>{t("Shop phone number (for the Call button)")}</label><input name="shop_phone" defaultValue={shop.shop_phone ?? ""} placeholder="9876543210" /></div>
             <div className="field">
               <label>Bot&apos;s WhatsApp number (where &quot;Order on WhatsApp&quot; on your shop page goes)</label>
               <input name="wa_display_number" defaultValue={shop.wa_display_number ?? ""} placeholder="Filled in automatically" readOnly={!!shop.wa_phone_number_id} />
@@ -98,26 +98,26 @@ export default async function SettingsPage() {
                   : "Connect WhatsApp below and this fills in by itself."}
               </div>
             </div>
-            <div className="field"><label>Instagram page</label><input name="instagram" defaultValue={shop.instagram ?? ""} placeholder="@yourshop or instagram.com/yourshop" /></div>
+            <div className="field"><label>{t("Instagram page")}</label><input name="instagram" defaultValue={shop.instagram ?? ""} placeholder="@yourshop or instagram.com/yourshop" /></div>
           </div>
           <div className="field">
-            <label>Current offers (leave empty to hide the Offers button)</label>
+            <label>{t("Current offers (leave empty to hide the Offers button)")}</label>
             <textarea name="offers" defaultValue={shop.offers ?? ""} placeholder={"Diwali sale: 10% off on all suits till 5 Nov\nFree delivery above ₹1,500"} />
           </div>
           <p className="muted">Offers are shown to customers as written. Order totals don&apos;t apply the discount automatically yet, so adjust the price when you confirm.</p>
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Delivery and payment</h2>
+          <h2 style={{ marginTop: 0 }}>{t("Delivery and payment")}</h2>
           <div className="grid">
-            <div className="field"><label>Delivery fee (₹)</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>
+            <div className="field"><label>{t("Delivery fee (₹)")}</label><input name="delivery_fee" type="number" min="0" step="1" defaultValue={shop.delivery_fee} /></div>
             <div className="field">
-              <label>Your UPI ID</label>
+              <label>{t("Your UPI ID")}</label>
               <input name="upi_id" defaultValue={shop.upi_id} placeholder="yourname@okicici" pattern="[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{1,63}" title="Like yourname@okicici or 9876543210@ybl" />
-              <div className="muted">Find it in GPay, PhonePe or Paytm under your profile. It always has an @, like 9876543210@ybl.</div>
+              <div className="muted">{t("Find it in GPay, PhonePe or Paytm under your profile. It always has an @, like 9876543210@ybl.")}</div>
             </div>
             <div className="field">
-              <label>Your UPI QR code (optional)</label>
+              <label>{t("Your UPI QR code (optional)")}</label>
               <input name="upi_qr" type="file" accept="image/*" />
             </div>
           </div>
@@ -132,11 +132,11 @@ export default async function SettingsPage() {
               <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_upi_qr" style={{ width: "auto" }} /> Remove and use the generated QR</label>
             </div>
           )}
-          <div className="field"><label>Delivery areas</label><input name="delivery_areas" defaultValue={shop.delivery_areas} placeholder="Kothrud, Karve Nagar, Warje. Pickup also available." /></div>
+          <div className="field"><label>{t("Delivery areas")}</label><input name="delivery_areas" defaultValue={shop.delivery_areas} placeholder="Kothrud, Karve Nagar, Warje. Pickup also available." /></div>
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>💬 WhatsApp connection</h2>
+          <h2 style={{ marginTop: 0 }}>{t("💬 WhatsApp connection")}</h2>
           <p className="muted" style={{ marginTop: 0 }}>
             {shop.wa_phone_number_id
               ? <>The bot is answering on <b>{shop.wa_display_number ? `+${shop.wa_display_number}` : "your number"}</b>.</>
@@ -162,13 +162,13 @@ export default async function SettingsPage() {
             </div>
           </details>
           <label className="row" style={{ margin: 0 }}>
-            <input type="checkbox" name="bot_enabled" defaultChecked={shop.bot_enabled} style={{ width: "auto" }} /> Bot is on (untick to pause it for all chats)
+            <input type="checkbox" name="bot_enabled" defaultChecked={shop.bot_enabled} style={{ width: "auto" }} /> {t("Bot is on (untick to pause it for all chats)")}
           </label>
         </div>
-        <div className="db-savebar"><button>Save settings</button></div>
+        <div className="db-savebar"><button>{t("Save settings")}</button></div>
       </form>
       <form action={logout} style={{ marginTop: 24 }}>
-        <button className="secondary" style={{ width: "100%" }}>Log out</button>
+        <button className="secondary" style={{ width: "100%" }}>{t("Log out")}</button>
       </form>
     </>
   );

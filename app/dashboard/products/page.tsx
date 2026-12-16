@@ -39,39 +39,39 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
       {saved && !editing && <div className="card" style={{ borderColor: "var(--brand, #128c7e)" }}>✅ Saved <b>{saved}</b>. It&apos;s on your shop page now. Add the next one below.</div>}
       <details className="card db-add" open={!!editing || products.length === 0} key={editing?.id ?? "new"}>
-      <summary>{editing ? `✏️ Edit ${editing.name}` : `➕ Add a ${word}`}</summary>
+      <summary>{editing ? `${t("✏️ Edit")} ${editing.name}` : `${t("➕ Add")} ${word}`}</summary>
       <form action={saveProduct}>
         <input type="hidden" name="id" value={editing?.id ?? ""} />
         <div className="grid">
-          <div className="field"><label>Name</label><input name="name" required defaultValue={editing?.name} placeholder={bt.namePlaceholder} /></div>
-          <div className="field"><label>Price (₹){showOptPrice ? ", or starting price" : ""}</label><input name="price" type="number" step="0.01" min="0" required defaultValue={editing?.price} /></div>
+          <div className="field"><label>{t("Name")}</label><input name="name" required defaultValue={editing?.name} placeholder={bt.namePlaceholder} /></div>
+          <div className="field"><label>{t("Price (₹)")}{showOptPrice ? t(", or starting price") : ""}</label><input name="price" type="number" step="0.01" min="0" required defaultValue={editing?.price} /></div>
           {bt.usesUnit && (
             <div className="field">
-              <label>Unit</label>
+              <label>{t("Unit")}</label>
               <input name="unit" list="units" defaultValue={editing?.unit} placeholder={bt.unitSuggestions[0]} />
               <datalist id="units">{bt.unitSuggestions.map((u) => <option key={u} value={u} />)}</datalist>
             </div>
           )}
           {bt.tracksStock && (
             <div className="field">
-              <label>Stock quantity</label>
-              <input name="stock_qty" type="number" min="0" step="1" defaultValue={editing?.stock_qty ?? ""} placeholder="Unlimited" />
+              <label>{t("Stock quantity")}</label>
+              <input name="stock_qty" type="number" min="0" step="1" defaultValue={editing?.stock_qty ?? ""} placeholder={t("Unlimited")} />
               <div className="muted">{bt.stockHint}</div>
             </div>
           )}
-          <div className="field"><label>Category</label><input name="category" defaultValue={editing?.category} placeholder={bt.categoryPlaceholder} /></div>
+          <div className="field"><label>{t("Category")}</label><input name="category" defaultValue={editing?.category} placeholder={bt.categoryPlaceholder} /></div>
           <div className="field">
-            <label>Photo {editing?.image_url ? "(choose a new one to replace)" : "(optional, under 5 MB)"}</label>
+            <label>{editing?.image_url ? t("Photo (choose a new one to replace)") : t("Photo (optional, under 5 MB)")}</label>
             <input name="photo" type="file" accept="image/*" />
           </div>
         </div>
         {editing?.image_url && (
           <div className="row" style={{ marginBottom: 12 }}>
             <img src={editing.image_url} alt="" width={64} height={64} style={{ objectFit: "cover", borderRadius: 6 }} />
-            <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_photo" style={{ width: "auto" }} /> Remove photo</label>
+            <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_photo" style={{ width: "auto" }} /> {t("Remove photo")}</label>
           </div>
         )}
-        <div className="field"><label>Description</label><textarea name="description" defaultValue={editing?.description} placeholder={bt.descriptionPlaceholder} /></div>
+        <div className="field"><label>{t("Description")}</label><textarea name="description" defaultValue={editing?.description} placeholder={bt.descriptionPlaceholder} /></div>
 
         <div className="field">
           <label style={{ fontWeight: 600, color: "var(--ink)" }}>{bt.optionsLabel} (optional)</label>
@@ -80,10 +80,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <table>
             <thead>
               <tr>
-                <th>Name</th>
-                {showOptStock && <th>Stock (empty = unlimited)</th>}
-                {showOptPrice && <th>Price ₹ (empty = main price)</th>}
-                <th>Photo</th>
+                <th>{t("Name")}</th>
+                {showOptStock && <th>{t("Stock (empty = unlimited)")}</th>}
+                {showOptPrice && <th>{t("Price ₹ (empty = main price)")}</th>}
+                <th>{t("Photo")}</th>
               </tr>
             </thead>
             <tbody>
@@ -127,16 +127,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
 
         <div className="row">
-          <label className="row" style={{ margin: 0 }}><input type="checkbox" name="in_stock" defaultChecked={editing?.in_stock ?? true} style={{ width: "auto" }} /> Selling now</label>
+          <label className="row" style={{ margin: 0 }}><input type="checkbox" name="in_stock" defaultChecked={editing?.in_stock ?? true} style={{ width: "auto" }} /> {t("Selling now")}</label>
           <span className="spacer" />
-          <button>{editing ? "Save changes" : `Add ${word}`}</button>
-          {editing && <a href="/dashboard/products">Cancel</a>}
+          <button>{editing ? t("Save changes") : `${t("Add")} ${word}`}</button>
+          {editing && <a href="/dashboard/products">{t("Cancel")}</a>}
         </div>
       </form>
       </details>
 
       {products.length === 0 ? (
-        <p className="muted">Nothing here yet. Add a few, or paste a list below.</p>
+        <p className="muted">{t("Nothing here yet. Add a few, or paste a list below.")}</p>
       ) : (
         <>
           <h2>{products.length} {products.length === 1 ? word : bt.itemWord.toLowerCase() + "s"}</h2>
@@ -146,7 +146,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               return (
                 <div key={p.id} className={`db-prod${p.in_stock ? "" : " off"}`}>
                   <a className="db-prod-img" href={`/dashboard/products?edit=${p.id}`}>
-                    {p.image_url ? <img src={p.image_url} alt="" /> : <span>+ photo</span>}
+                    {p.image_url ? <img src={p.image_url} alt="" /> : <span>{t("+ photo")}</span>}
                   </a>
                   <div style={{ minWidth: 0 }}>
                     <div className="db-prod-name">{p.name}</div>
@@ -182,10 +182,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       if (!counted.length) return null;
                       return (
                         <details className="db-sold">
-                          <summary>🛒 Sold in shop</summary>
+                          <summary>{t("🛒 Sold in shop")}</summary>
                           {counted.map((c) => (
                             <div key={c.key} className="db-sold-row">
-                              <span>{c.label}: <b>{c.q}</b> left</span>
+                              <span>{c.label}: <b>{c.q}</b> {t("left")}</span>
                               <form action={adjustShopStock}>
                                 <input type="hidden" name="id" value={p.id} />
                                 <input type="hidden" name="variant" value={c.key} />
@@ -196,7 +196,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                                 <input type="hidden" name="id" value={p.id} />
                                 <input type="hidden" name="variant" value={c.key} />
                                 <input type="hidden" name="delta" value="-1" />
-                                <button disabled={c.q === 0} title="Sold one at the counter">−1 Sold</button>
+                                <button disabled={c.q === 0} title="Sold one at the counter">{t("−1 Sold")}</button>
                               </form>
                             </div>
                           ))}
@@ -208,15 +208,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                         <input type="hidden" name="id" value={p.id} />
                         <input type="hidden" name="in_stock" value={String(!p.in_stock)} />
                         <button className="secondary" title="Turn selling on or off without changing stock">
-                          {p.in_stock ? "🟢 Selling" : "⏸ Paused"}
+                          {p.in_stock ? t("🟢 Selling") : t("⏸ Paused")}
                         </button>
                       </form>
-                      <a className="btn" href={`/dashboard/products?edit=${p.id}`}>Edit</a>
+                      <a className="btn" href={`/dashboard/products?edit=${p.id}`}>{t("Edit")}</a>
                       <details className="db-del">
-                        <summary>Delete</summary>
+                        <summary>{t("Delete")}</summary>
                         <form action={deleteProduct}>
                           <input type="hidden" name="id" value={p.id} />
-                          <button className="danger">Yes, delete</button>
+                          <button className="danger">{t("Yes, delete")}</button>
                         </form>
                       </details>
                     </div>

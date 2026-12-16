@@ -3,6 +3,7 @@ import { BrandLogo } from "@/app/brand";
 import { DEMO_SHOPS } from "@/lib/demo";
 import { businessType } from "@/lib/businessTypes";
 import ShopNights from "./shop-nights";
+import { COMPANY } from "@/lib/company";
 
 const STEPS = [
   { n: "1", title: "Add your products", text: "Click photos on your phone. DukaanBot fills in names, colours and sizes for you." },
@@ -39,6 +40,7 @@ export default function Home() {
             <a href="#how">How it works</a>
             <a href="#features">Features</a>
             <a href="#demos">Demo shops</a>
+            <a href="#pricing">Pricing</a>
           </nav>
           <Link href="/login" className="lp-nav-login">Log in</Link>
           <Link href="/login" className="lp-btn lp-btn-sm">Start free</Link>
@@ -169,6 +171,33 @@ export default function Home() {
                 </div>
               </Link>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Pricing ---------- */}
+      <section className="lp-sec lp-soft" id="pricing">
+        <div className="lp-in">
+          <div className="lp-head">
+            <span className="lp-kicker">Simple pricing</span>
+            <h2>Less than ₹4 a day. No commission on your sales.</h2>
+            <p>One plan with everything. Try it free for {COMPANY.trialDays} days, no card needed.</p>
+          </div>
+          <div className="lp-price-card">
+            <div className="lp-price-top">
+              <span className="lp-price-badge">{COMPANY.trialDays} days free</span>
+              <div className="lp-price"><b>₹{COMPANY.priceRupees}</b><span>/ month</span></div>
+              <p>after your free trial</p>
+            </div>
+            <ul className="lp-ticks">
+              <li>WhatsApp assistant that replies 24×7 in your customers&apos; language</li>
+              <li>Your own shop page with photos, sizes and a cart</li>
+              <li>UPI payments go straight to your account, no fees from us</li>
+              <li>Orders, delivery updates and cart reminders</li>
+              <li>Hindi and English dashboard, help on WhatsApp</li>
+            </ul>
+            <Link href="/login" className="lp-btn lp-btn-lg">Start my free trial <span aria-hidden>→</span></Link>
+            <small>Cancel any time. Your products and orders stay yours.</small>
           </div>
         </div>
       </section>

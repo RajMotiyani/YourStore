@@ -312,6 +312,10 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
                 </a>
               )}
             </p>
+            <a className="sf-made" href="/?ref=shop" target="_blank" rel="noopener">
+              <svg width="14" height="16" viewBox="230 230 560 640" aria-hidden="true"><path d="M300 250 H520 A262 262 0 0 1 520 774 H360 L250 850 L300 760 Z M410 370 H520 A142 142 0 0 1 520 654 H410 Z" fill="#ff8a00" fillRule="evenodd" /></svg>
+              Made with <b>DukaanBot</b> · Get your shop online free
+            </a>
           </footer>
         </main>
       </div>

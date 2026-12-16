@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { parseEchoes, parseIncoming, sendWhatsAppImage, sendWhatsAppMenu, sendWhatsAppCta, sendWhatsAppText, verifyMetaSignature } from "@/lib/whatsapp";
 import { getOrCreateCustomer, handleCustomerMessage } from "@/lib/agent";
 import type { Shop } from "@/lib/types";
+import { reportError } from "@/lib/alerts";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
         await recordOwnerReply(echo);
       } catch (e) {
         console.error("[webhook] failed to record owner reply", e);
+        await reportError("owner reply not saved", e);
       }
     }
     for (const msg of incoming) {
@@ -48,10 +50,16 @@ export async function POST(req: Request) {
         await processMessage(msg);
       } catch (e) {
         console.error("[webhook] failed to process message", e);
+        await reportError("customer message failed", e, await shopIdFor(msg.phoneNumberId));
       }
     }
   });
   return NextResponse.json({ ok: true });
+}
+
+async function shopIdFor(phoneNumberId: string) {
+  const { data } = await (supabaseAdmin() as any).from("shops").select("id").eq("wa_phone_number_id", phoneNumberId).maybeSingle();
+  return (data?.id as string) ?? null;
 }
 
 // The owner replied from the WhatsApp Business app on their phone: show it in the
