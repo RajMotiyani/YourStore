@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/admin";
+import { adminCheck } from "@/lib/admin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { billingStatus, fmtDate, type BillingRow } from "@/lib/billing";
 import { COMPANY } from "@/lib/company";
@@ -19,7 +19,26 @@ const LABEL = { trial: "Trial", active: "Paid", grace: "Payment due", expired: "
 const PILL = { trial: "preparing", active: "paid", grace: "awaiting_payment", expired: "cancelled" } as const;
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
-  await requireAdmin();
+  const who = await adminCheck();
+  if (!who.ok) {
+    return (
+      <div className="adm">
+        <header className="adm-top"><Link href="/" className="lp-logo"><BrandLogo size={26} /></Link><b>Admin</b></header>
+        <main className="adm-main">
+          <div className="card">
+            <h1 style={{ marginTop: 0 }}>This page is only for the DukaanBot team</h1>
+            <p>You are logged in as <b>{who.email || "(no email)"}</b>.</p>
+            <p className="muted">
+              {who.configured
+                ? "That email is not in the admin list. In Vercel, set ADMIN_EMAILS to exactly this email, then redeploy."
+                : "No admin email is set on the server yet. In Vercel, add ADMIN_EMAILS with exactly this email (Production), then redeploy."}
+            </p>
+            <Link href="/dashboard" className="btn">Go to my dashboard</Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
   const { q = "", status = "" } = await searchParams;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabaseAdmin() as any;
