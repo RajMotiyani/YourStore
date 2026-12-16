@@ -9,6 +9,9 @@ create table if not exists shop_billing (
   updated_at timestamptz not null default now()
 );
 alter table shop_billing enable row level security;
+-- Newer Supabase projects don't grant table access automatically. Owners may only read.
+grant select on shop_billing to authenticated;
+grant select, insert, update, delete on shop_billing to service_role;
 drop policy if exists "owner reads billing" on shop_billing;
 create policy "owner reads billing" on shop_billing for select
   using (shop_id in (select id from shops where owner_id = auth.uid()));
