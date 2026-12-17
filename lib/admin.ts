@@ -17,6 +17,14 @@ export async function adminCheck() {
   return { user, email, ok: !!email && list.includes(email), configured: list.length > 0 };
 }
 
+/** True when the logged-in user is a DukaanBot admin (no redirect). */
+export async function isAdmin() {
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  const email = (user?.email ?? "").toLowerCase();
+  return !!email && adminEmails().includes(email);
+}
+
 /** For server actions: throws unless the caller is an admin. */
 export async function requireAdmin() {
   const c = await adminCheck();

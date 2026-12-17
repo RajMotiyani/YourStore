@@ -11,6 +11,7 @@ const I = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   shop: "M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6",
   plan: "M3 6h18v12H3zM3 10h18M7 15h4",
+  admin: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h.01",
 };
 
@@ -36,7 +37,7 @@ function useActive() {
 }
 
 /** Left menu on a computer. */
-export function SideNav({ shopName, shopUrl, helpUrl, logout }: { shopName: string; shopUrl: string; helpUrl: string; logout: () => Promise<void> }) {
+export function SideNav({ shopName, shopUrl, helpUrl, logout, admin }: { shopName: string; shopUrl: string; helpUrl: string; logout: () => Promise<void>; admin?: boolean }) {
   const active = useActive();
   const t = useT();
   return (
@@ -56,6 +57,11 @@ export function SideNav({ shopName, shopUrl, helpUrl, logout }: { shopName: stri
       <Link href="/dashboard/plan" className={`db-side-link${active("/dashboard/plan") ? " on" : ""}`}>
         <Icon d={I.plan} size={20} /> {t("My plan")}
       </Link>
+      {admin && (
+        <a className="db-side-link" href="/admin">
+          <Icon d={I.admin} size={20} /> Admin
+        </a>
+      )}
       <span className="spacer" />
       <LangSwitch />
       {helpUrl && (
@@ -71,7 +77,7 @@ export function SideNav({ shopName, shopUrl, helpUrl, logout }: { shopName: stri
 }
 
 /** Top bar + bottom tabs on a phone. */
-export function MobileNav({ shopName, shopUrl, helpUrl }: { shopName: string; shopUrl: string; helpUrl: string }) {
+export function MobileNav({ shopName, shopUrl, helpUrl, admin }: { shopName: string; shopUrl: string; helpUrl: string; admin?: boolean }) {
   const active = useActive();
   const t = useT();
   return (
@@ -85,6 +91,11 @@ export function MobileNav({ shopName, shopUrl, helpUrl }: { shopName: string; sh
         {helpUrl && (
           <a className="db-top-btn db-help" href={helpUrl} target="_blank" rel="noreferrer" aria-label={t("Need help? Chat with us")}>
             <Icon d={I.help} size={18} /> {t("Help")}
+          </a>
+        )}
+        {admin && (
+          <a className="db-top-btn" href="/admin" aria-label="Admin">
+            <Icon d={I.admin} size={18} />
           </a>
         )}
         <LangSwitch />

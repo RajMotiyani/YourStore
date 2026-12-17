@@ -9,11 +9,13 @@ export function DashboardShell({
   shop,
   logout,
   lang = "en",
+  admin = false,
   children,
 }: {
   shop: { id: string; name: string; theme_color?: string; theme_mode?: string };
   logout: () => Promise<void>;
   lang?: Lang;
+  admin?: boolean;
   children: React.ReactNode;
 }) {
   const shopUrl = `/shop/${shop.id}`;
@@ -21,8 +23,8 @@ export function DashboardShell({
   return (
     <LangProvider lang={lang}>
     <div className="db" data-mode={themeMode(shop)} style={brandStyle(shop)} lang={lang}>
-      <SideNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} logout={logout} />
-      <MobileNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} />
+      <SideNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} logout={logout} admin={admin} />
+      <MobileNav shopName={shop.name} shopUrl={shopUrl} helpUrl={help} admin={admin} />
       <main className="db-main">{children}</main>
       <Tour shopId={shop.id} shopName={shop.name} />
     </div>
