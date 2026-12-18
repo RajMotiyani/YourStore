@@ -52,7 +52,7 @@ export function SideNav({ shopName, shopUrl, helpUrl, logout, admin }: { shopNam
           <Icon d={l.icon} size={20} /> {t(l.label)}
         </Link>
       ))}
-      <Link href="/dashboard/reports" className={`db-side-link${["/dashboard/reports", "/dashboard/customers", "/dashboard/discounts", "/dashboard/reviews"].some(active) ? " on" : ""}`}>
+      <Link href="/dashboard/reports" className={`db-side-link${["/dashboard/reports", "/dashboard/insights", "/dashboard/customers", "/dashboard/discounts", "/dashboard/reviews"].some(active) ? " on" : ""}`}>
         <Icon d={I.business} size={20} /> {t("Business")}
       </Link>
       <a className="db-side-link" href={shopUrl} target="_blank" rel="noreferrer" data-tour="shop">

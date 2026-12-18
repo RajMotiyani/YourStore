@@ -60,7 +60,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       )}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>{t("Best sellers")}</h2>
+        <div className="row"><h2 style={{ margin: 0 }}>{t("Best sellers")}</h2><span className="spacer" /><Link href={`/dashboard/insights?range=${range === "90d" ? "90d" : range === "7d" ? "7d" : "30d"}`}>{t("See all →")}</Link></div>
         {r.top.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>{t("No paid orders in this period yet.")}</p>
         ) : (

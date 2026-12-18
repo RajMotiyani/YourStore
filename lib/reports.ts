@@ -4,6 +4,7 @@ export const RANGES = [
   { id: "today", label: "Today" },
   { id: "7d", label: "Last 7 days" },
   { id: "30d", label: "Last 30 days" },
+  { id: "90d", label: "Last 3 months" },
   { id: "month", label: "This month" },
   { id: "lastmonth", label: "Last month" },
 ] as const;
@@ -23,6 +24,7 @@ export function rangeBounds(id: RangeId, now = new Date()): { from: Date; to: Da
   switch (id) {
     case "today": return { from: today, to: tomorrow };
     case "7d": return { from: new Date(today.getTime() - 6 * 86400_000), to: tomorrow };
+    case "90d": return { from: new Date(today.getTime() - 89 * 86400_000), to: tomorrow };
     case "month": return { from: monthStart(y, m), to: tomorrow };
     case "lastmonth": return { from: m === 1 ? monthStart(y - 1, 12) : monthStart(y, m - 1), to: monthStart(y, m) };
     default: return { from: new Date(today.getTime() - 29 * 86400_000), to: tomorrow };

@@ -3,6 +3,7 @@ import type { T } from "@/lib/i18n";
 
 export const BUSINESS_PAGES = [
   { href: "/dashboard/reports", label: "📊 Sales report" },
+  { href: "/dashboard/insights", label: "🔥 Best sellers" },
   { href: "/dashboard/customers", label: "👥 Customers" },
   { href: "/dashboard/discounts", label: "🏷️ Discount codes" },
   { href: "/dashboard/reviews", label: "⭐ Reviews" },

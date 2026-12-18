@@ -109,6 +109,7 @@ export function OrdersView({
 
       <nav className="db-biz" aria-label={t("Business")}>
         <Link href="/dashboard/reports"><b>📊</b>{t("Sales report")}</Link>
+        <Link href="/dashboard/insights"><b>🔥</b>{t("Best sellers")}</Link>
         <Link href="/dashboard/customers"><b>👥</b>{t("Customers")}</Link>
         <Link href="/dashboard/discounts"><b>🏷️</b>{t("Discount codes")}</Link>
         <Link href="/dashboard/reviews"><b>⭐</b>{t("Reviews")}</Link>
