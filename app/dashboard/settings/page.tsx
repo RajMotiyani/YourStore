@@ -104,7 +104,7 @@ export default async function SettingsPage() {
             <label>{t("Current offers (leave empty to hide the Offers button)")}</label>
             <textarea name="offers" defaultValue={shop.offers ?? ""} placeholder={"Diwali sale: 10% off on all suits till 5 Nov\nFree delivery above ₹1,500"} />
           </div>
-          <p className="muted">Offers are shown to customers as written. Order totals don&apos;t apply the discount automatically yet, so adjust the price when you confirm.</p>
+          <p className="muted">{t("Offers are shown to customers as written. To give a real discount, create a discount code in Discount codes and mention the code here.")}</p>
         </div>
 
         <div className="card">
@@ -133,6 +133,25 @@ export default async function SettingsPage() {
             </div>
           )}
           <div className="field"><label>{t("Delivery areas")}</label><input name="delivery_areas" defaultValue={shop.delivery_areas} placeholder="Kothrud, Karve Nagar, Warje. Pickup also available." /></div>
+        </div>
+
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>{t("🧾 Bills")}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>{t("Every paid order gets a bill with your shop name, the items, discount and total. Customers can open it from their order link.")}</p>
+          <div className="grid">
+            <div className="field">
+              <label>{t("Shop address on the bill")}</label>
+              <input name="bill_address" defaultValue={shop.bill_address ?? ""} placeholder="Shop 3, Sarafa Street, Bairagarh, Bhopal 462030" />
+            </div>
+            <div className="field">
+              <label>{t("GST number (optional)")}</label>
+              <input name="gstin" defaultValue={shop.gstin ?? ""} placeholder="23ABCDE1234F1Z5" maxLength={15} style={{ textTransform: "uppercase" }} />
+              <div className="muted">{t("Only if your shop is registered for GST. It is printed on the bill.")}</div>
+            </div>
+          </div>
+          <label className="row db-check" style={{ margin: 0 }}>
+            <input type="checkbox" name="auto_bill" defaultChecked={shop.auto_bill !== false} style={{ width: "auto" }} /> {t("Send the PDF bill on WhatsApp when an order is paid")}
+          </label>
         </div>
 
         <div className="card">

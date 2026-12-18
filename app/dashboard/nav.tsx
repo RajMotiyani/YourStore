@@ -11,6 +11,7 @@ const I = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   shop: "M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6",
   plan: "M3 6h18v12H3zM3 10h18M7 15h4",
+  business: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   admin: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h.01",
 };
@@ -51,6 +52,9 @@ export function SideNav({ shopName, shopUrl, helpUrl, logout, admin }: { shopNam
           <Icon d={l.icon} size={20} /> {t(l.label)}
         </Link>
       ))}
+      <Link href="/dashboard/reports" className={`db-side-link${["/dashboard/reports", "/dashboard/customers", "/dashboard/discounts", "/dashboard/reviews"].some(active) ? " on" : ""}`}>
+        <Icon d={I.business} size={20} /> {t("Business")}
+      </Link>
       <a className="db-side-link" href={shopUrl} target="_blank" rel="noreferrer" data-tour="shop">
         <Icon d={I.shop} size={20} /> {t("Shop page ↗")}
       </a>

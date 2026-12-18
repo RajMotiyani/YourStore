@@ -23,6 +23,9 @@ export type Shop = {
   theme_color?: string; // after 009_theme.sql
   theme_mode?: string; // "light" | "dark" | "auto"
   welcome_message?: string; // after 010_welcome.sql
+  gstin?: string; // after 015_growth.sql
+  bill_address?: string;
+  auto_bill?: boolean;
 };
 
 export type Product = {
@@ -135,6 +138,9 @@ export type Order = {
   paid_at: string | null;
   created_at: string;
   shipment?: Shipment | null;
+  /** Rupees taken off by a discount code (015_growth.sql). */
+  discount?: number | null;
+  discount_code?: string | null;
 };
 
 /** Courier details the shop adds when it ships an order. */

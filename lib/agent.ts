@@ -10,6 +10,8 @@ import { businessType } from "./businessTypes";
 import { isGreeting, isMenuRequest, isTrackRequest, matchMenu, menuAnswer, menuOptions, shopPageUrl, stockInvite } from "./menu";
 import { availableQty, findVariant, priceFor, rupees, stockLabel, type CartItem, type Customer, type Delivery, type Order, type Product, type Shop } from "./types";
 import { botAllowed, getBilling } from "./billing";
+import { RATING_OPTIONS, ratingFrom, saveReview } from "./reviews";
+import { checkCode, describeCode, normCode, type DiscountCode } from "./discounts";
 
 const db = () => supabaseAdmin() as any;
 
@@ -40,41 +42,71 @@ export async function getOrCreateCustomer(shopId: string, waNumber: string, name
   return data;
 }
 
-async function getCart(shopId: string, customerId: string): Promise<{ items: CartItem[]; delivery: Delivery }> {
+type Cart = { items: CartItem[]; delivery: Delivery; coupon: string | null };
+
+async function getCart(shopId: string, customerId: string): Promise<Cart> {
   const { data } = await db().from("carts").select("*").eq("customer_id", customerId).maybeSingle();
-  if (data) return { items: data.items ?? [], delivery: data.delivery ?? {} };
+  if (data) return { items: data.items ?? [], delivery: data.delivery ?? {}, coupon: data.coupon ?? null };
   await db().from("carts").insert({ shop_id: shopId, customer_id: customerId });
-  return { items: [], delivery: {} };
+  return { items: [], delivery: {}, coupon: null };
 }
 
-async function saveCart(customerId: string, patch: { items?: CartItem[]; delivery?: Delivery }) {
+async function saveCart(customerId: string, patch: { items?: CartItem[]; delivery?: Delivery; coupon?: string | null }) {
+  const { coupon, ...rest } = patch;
   await db()
     .from("carts")
-    .update({ ...patch, reminders_sent: 0, updated_at: new Date().toISOString() })
+    .update({ ...rest, reminders_sent: 0, updated_at: new Date().toISOString() })
     .eq("customer_id", customerId);
+  // Saved on its own so a missing 015_growth.sql never breaks the cart.
+  if (coupon !== undefined) {
+    const { error } = await db().from("carts").update({ coupon }).eq("customer_id", customerId);
+    if (error) console.warn("[discount] coupon not saved (run supabase/015_growth.sql?):", error.message);
+  }
 }
+
+/** The shop's discount code with this name, if any. */
+async function findCode(shopId: string, code: string): Promise<DiscountCode | null> {
+  const c = normCode(code);
+  if (c.length < 3) return null;
+  const { data, error } = await db().from("discount_codes").select("*").eq("shop_id", shopId).eq("code", c).maybeSingle();
+  if (error) return null; // table missing: no codes
+  return (data as DiscountCode) ?? null;
+}
+
+type Disc = { code: string; amount: number } | { code: string; reason: string } | null;
+
+/** The cart's code checked against today's items total. */
+async function cartDiscount(shopId: string, coupon: string | null, items: CartItem[]): Promise<Disc> {
+  if (!coupon) return null;
+  const r = checkCode(await findCode(shopId, coupon), cartTotal(items));
+  return r.ok ? { code: coupon, amount: r.amount } : { code: coupon, reason: r.reason };
+}
+const discAmount = (d: Disc) => (d && "amount" in d ? d.amount : 0);
 
 const cartTotal = (items: CartItem[]) => items.reduce((s, i) => s + Number(i.price) * i.qty, 0);
 
 /** Delivery fee for this cart: none when the customer picks up from the shop. */
 const feeFor = (shop: Shop, delivery: Delivery) => (delivery.method === "pickup" ? 0 : Number(shop.delivery_fee) || 0);
 
-function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop) {
-  if (items.length === 0) return "Cart is empty.";
+function cartSummary(items: CartItem[], delivery: Delivery, shop: Shop, disc: Disc = null) {
+  if (items.length === 0) return "Cart is empty." + (disc ? ` Discount code ${disc.code} is saved and will apply when they order.` : "");
   const lines = items.map(
     (i) => `- ${i.qty} x ${i.name} @ ${rupees(i.price)} = ${rupees(i.price * i.qty)}${i.note ? ` (note: ${i.note})` : ""}`
   );
   const sub = cartTotal(items);
   const fee = feeFor(shop, delivery);
+  const off = discAmount(disc);
   const how = delivery.method === "pickup" ? "PICKUP from the shop (no address needed)" : delivery.method === "delivery" ? "HOME DELIVERY" : "NOT CHOSEN YET (ask: home delivery or pick up from shop)";
   return [
     ...lines,
     `Subtotal: ${rupees(sub)}`,
+    disc && "amount" in disc ? `Discount (code ${disc.code}): -${rupees(off)}` : "",
+    disc && "reason" in disc ? `Discount code ${disc.code} NOT applied: ${disc.reason}` : "",
     delivery.method === "pickup" ? "Delivery: none (pickup)" : `Delivery: ${rupees(fee)}`,
-    `TOTAL: ${rupees(sub + fee)}`,
+    `TOTAL: ${rupees(sub - off + fee)}`,
     `How the customer gets it: ${how}`,
     `Details: ${JSON.stringify({ name: delivery.name, address: delivery.address, date: delivery.date, notes: delivery.notes })}`,
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 /** Models often write Markdown; WhatsApp uses *bold* and _italic_, no headings. */
@@ -111,6 +143,13 @@ export async function takeStock(items: CartItem[]): Promise<{ ok: true } | { ok:
     taken.push(i);
   }
   return { ok: true };
+}
+
+/** A paid order uses its discount code once (delta -1 gives it back when a paid order is cancelled). */
+export async function countDiscount(order: { shop_id: string; discount_code?: string | null }, delta: 1 | -1) {
+  if (!order.discount_code) return;
+  const { error } = await db().rpc("count_discount_use", { p_shop: order.shop_id, p_code: order.discount_code, p_delta: delta });
+  if (error) console.error("[discount] count failed", error.message);
 }
 
 /** Statuses where the order's items have left the stock. */
@@ -200,6 +239,14 @@ const TOOLS: ToolDef[] = [
   {
     type: "function",
     function: {
+      name: "apply_discount_code",
+      description: "Apply a discount code the customer typed (e.g. DIWALI10), or remove it with an empty code. Never invent codes.",
+      parameters: { type: "object", properties: { code: { type: "string" } }, required: ["code"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "set_delivery_details",
       description: "Save the customer's delivery details. Only include fields the customer gave.",
       parameters: {
@@ -247,6 +294,8 @@ export type Photo = { url: string; caption: string };
 async function runTool(name: string, args: any, ctx: ToolContext): Promise<string> {
   const { shop, customer, products } = ctx;
   const cart = await getCart(shop.id, customer.id);
+  const summary = async (items: CartItem[], delivery: Delivery, coupon = cart.coupon) =>
+    cartSummary(items, delivery, shop, await cartDiscount(shop.id, coupon, items));
 
   switch (name) {
     case "add_to_cart": {
@@ -277,7 +326,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         note: args.note || undefined,
       });
       await saveCart(customer.id, { items });
-      return "Added.\n" + cartSummary(items, cart.delivery, shop);
+      return "Added.\n" + (await summary(items, cart.delivery));
     }
     case "send_product_photo": {
       const p = products.find((x) => x.id === args.product_id);
@@ -297,16 +346,29 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
         (i) => !(i.product_id === args.product_id && (!v || (i.variant ?? "").toLowerCase() === v))
       );
       await saveCart(customer.id, { items });
-      return "Removed.\n" + cartSummary(items, cart.delivery, shop);
+      return "Removed.\n" + (await summary(items, cart.delivery));
     }
     case "view_cart":
-      return cartSummary(cart.items, cart.delivery, shop);
+      return summary(cart.items, cart.delivery);
+    case "apply_discount_code": {
+      const code = normCode(String(args.code ?? ""));
+      if (!code) {
+        await saveCart(customer.id, { coupon: null });
+        return "Discount code removed.\n" + (await summary(cart.items, cart.delivery, null));
+      }
+      const found = await findCode(shop.id, code);
+      if (!found) return `Error: there is no discount code "${code}" at this shop. Tell the customer it isn't valid.`;
+      const r = checkCode(found, cartTotal(cart.items));
+      if (!r.ok && cart.items.length) return `Error: ${r.reason} Tell the customer.`;
+      await saveCart(customer.id, { coupon: code });
+      return `Code ${code} saved (${describeCode(found)}).\n` + (await summary(cart.items, cart.delivery, code));
+    }
     case "set_delivery_details": {
       const delivery: Delivery = { ...cart.delivery };
       for (const k of ["name", "address", "date", "notes"] as const) if (args[k]) delivery[k] = String(args[k]);
       if (args.method === "delivery" || args.method === "pickup") delivery.method = args.method;
       await saveCart(customer.id, { delivery });
-      return "Saved.\n" + cartSummary(cart.items, delivery, shop);
+      return "Saved.\n" + (await summary(cart.items, delivery));
     }
     case "place_order": {
       if (ctx.placed) return `Order #${ctx.placed.order_number} was already placed.`;
@@ -332,19 +394,19 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       }
       const subtotal = cartTotal(items);
       const fee = feeFor(shop, cart.delivery);
-      const { data: order, error } = await db()
+      const disc = await cartDiscount(shop.id, cart.coupon, items);
+      const off = discAmount(disc);
+      const row = { shop_id: shop.id, customer_id: customer.id, items, subtotal, delivery_fee: fee, total: subtotal - off + fee, delivery: cart.delivery };
+      let { data: order, error } = await db()
         .from("orders")
-        .insert({
-          shop_id: shop.id,
-          customer_id: customer.id,
-          items,
-          subtotal,
-          delivery_fee: fee,
-          total: subtotal + fee,
-          delivery: cart.delivery,
-        })
+        .insert(off ? { ...row, discount: off, discount_code: disc!.code } : row)
         .select("*")
         .single();
+      if (error && off && /discount/i.test(error.message ?? "")) {
+        // 015_growth.sql not run yet: place the order without the discount.
+        console.warn("[discount] orders.discount missing, run supabase/015_growth.sql");
+        ({ data: order, error } = await db().from("orders").insert({ ...row, total: subtotal + fee }).select("*").single());
+      }
       if (error) throw dbError(error);
 
       if (razorpayEnabled()) {
@@ -359,7 +421,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       const qr = order.payment_url ? null : paymentQrUrl(shop, order);
       if (qr) ctx.photos.push({ url: qr, caption: `Scan to pay ${rupees(order.total)} · Order #${order.order_number}` });
 
-      await saveCart(customer.id, { items: [], delivery: {} });
+      await saveCart(customer.id, { items: [], delivery: {}, ...(cart.coupon ? { coupon: null } : {}) });
       await db().from("customers").update({ last_order_at: new Date().toISOString() }).eq("id", customer.id);
       ctx.placed = order;
 
@@ -369,7 +431,7 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
           `🛒 New order #${order.order_number} from ${cart.delivery.name} (+${customer.wa_number}) for ${rupees(order.total)}${pickup ? ` · 🏪 pickup ${cart.delivery.date ?? ""}` : ""}. Awaiting payment.`
         );
       }
-      return `Order #${order.order_number} created and WAITING FOR PAYMENT (not confirmed yet). Total ${rupees(order.total)}. The payment details${
+      return `Order #${order.order_number} created and WAITING FOR PAYMENT (not confirmed yet). Total ${rupees(order.total)}${order.discount ? ` (after ${rupees(order.discount)} discount with code ${order.discount_code})` : ""}. The payment details${
         qr ? " and QR code" : ""
       } are sent automatically right after your message (below it), so do NOT repeat them or say "above" and do NOT say the order is placed or confirmed. Write one short friendly line asking the customer to complete the payment to confirm the order.`;
     }
@@ -438,7 +500,8 @@ SHOP RULES:
 ${shop.extra_instructions ? `- Owner's instructions: ${shop.extra_instructions}` : ""}
 ${shop.shop_phone ? `- Shop phone (for calls): ${shop.shop_phone}` : ""}
 ${shop.instagram ? `- Instagram: ${shop.instagram}` : ""}
-${shop.offers ? `- Current offers (you may tell customers about them, but cart totals do not apply discounts automatically; if asked, say the shop applies the offer when confirming): ${shop.offers}` : ""}
+${shop.offers ? `- Current offers (you may tell customers about them): ${shop.offers}` : ""}
+- Discounts only come from discount codes. When the customer gives a code, call apply_discount_code. Never invent codes or discounts, and never apply an offer yourself.
 - Shop page with photos, filters and a cart: ${shopPageUrl(shop)} . Share this link when the customer wants to browse everything, see the full catalogue or many photos. If they send an order from the shop page, check it with add_to_cart for each item and continue as normal.
 - If the customer asks about an order they already placed (status, delivery, where is it), tell them to tap *Track my order* or type *track*.
 - A menu of buttons (see items in stock, track my order, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
@@ -523,7 +586,7 @@ function fulfilChoice(text: string): "delivery" | "pickup" | null {
 }
 
 /** Customer came from the shop page with a cart code: load the cart and ask delivery or pickup. No AI. */
-async function startCheckout(shop: Shop, customer: Customer, linkItems: LinkItem[]): Promise<{ reply: string; options: string[] }> {
+async function startCheckout(shop: Shop, customer: Customer, linkItems: LinkItem[], code = ""): Promise<{ reply: string; options: string[] }> {
   await getCart(shop.id, customer.id); // makes sure the cart row exists
   const { data: products } = await db().from("products").select("*").eq("shop_id", shop.id).limit(150);
   const items: CartItem[] = [];
@@ -537,7 +600,10 @@ async function startCheckout(shop: Shop, customer: Customer, linkItems: LinkItem
     if (qty < li.qty) gone.push(`${label}: only ${qty} left`);
     items.push({ product_id: p.id, name: label, price: priceFor(p, li.variant), qty, variant: li.variant ?? undefined });
   }
-  await saveCart(customer.id, { items, delivery: {} });
+  // A code typed on the shop page comes with the order message ("Code: DIWALI10").
+  const found = code ? await findCode(shop.id, code) : null;
+  const check = found ? checkCode(found, cartTotal(items)) : null;
+  await saveCart(customer.id, { items, delivery: {}, coupon: found && check?.ok ? found.code : null });
   if (!items.length) return { reply: "Sorry 🙏 everything in this cart has just sold out. Tap *See items in stock* to see what's available.", options: menuOptions(shop) };
   const fee = Number(shop.delivery_fee) || 0;
   const lines = items.map((i) => `• ${i.qty} x *${i.name}* - ${rupees(i.price * i.qty)}`);
@@ -546,6 +612,8 @@ async function startCheckout(shop: Shop, customer: Customer, linkItems: LinkItem
     ...lines,
     "",
     `Items total: *${rupees(cartTotal(items))}*`,
+    found && check?.ok ? `🏷️ Code *${found.code}*: -${rupees(check.amount)}` : "",
+    code && !(found && check?.ok) ? `⚠️ Code ${normCode(code)} not applied: ${check && !check.ok ? check.reason : "This code is not valid."}` : "",
     gone.length ? `\n⚠️ Changed because of stock: ${gone.join(", ")}` : "",
     "",
     "How would you like to get it?",
@@ -560,7 +628,8 @@ async function chooseFulfilment(shop: Shop, customer: Customer, method: "deliver
   const cart = await getCart(shop.id, customer.id);
   if (!cart.items.length) return null;
   await saveCart(customer.id, { delivery: { ...cart.delivery, method } });
-  const total = cartTotal(cart.items) + (method === "pickup" ? 0 : Number(shop.delivery_fee) || 0);
+  const off = discAmount(await cartDiscount(shop.id, cart.coupon, cart.items));
+  const total = cartTotal(cart.items) - off + (method === "pickup" ? 0 : Number(shop.delivery_fee) || 0);
   if (method === "delivery")
     return `Great, we'll deliver it 🛵 Total with delivery: *${rupees(total)}*\n\nPlease send in one message:\n1. Your name\n2. Full address with pincode\n3. Preferred delivery date and time`;
   return [
@@ -583,11 +652,14 @@ async function checkoutWithoutAi(shop: Shop, customer: Customer, text: string): 
   await saveCart(customer.id, { delivery });
   const fee = feeFor(shop, delivery);
   const sub = cartTotal(cart.items);
+  const disc = await cartDiscount(shop.id, cart.coupon, cart.items);
+  const off = discAmount(disc);
   return [
     "Thank you! Here's your order:",
     ...cart.items.map((i) => `• ${i.qty} x *${i.name}* - ${rupees(i.price * i.qty)}`),
+    ...(off ? [`🏷️ Code ${disc!.code}: -${rupees(off)}`] : []),
     d.method === "pickup" ? "🏪 Pick up from shop" : `🛵 Home delivery: ${rupees(fee)}`,
-    `*Total: ${rupees(sub + fee)}*`,
+    `*Total: ${rupees(sub - off + fee)}*`,
     "",
     `${d.method === "pickup" ? "Pickup details" : "Delivery details"}: ${text.trim()}`,
     "",
@@ -621,6 +693,48 @@ async function quickConfirm(shop: Shop, customer: Customer, text: string): Promi
   const reply = `Thank you! 🙏 Your order #${ctx.placed.order_number} is ready. Please complete the payment to confirm it.\n\n${paymentInstructions(shop, ctx.placed)}\n\nTrack your order any time: ${trackUrl(ctx.placed)}`;
   return { reply: toWhatsAppFormat(reply), photos: ctx.photos };
 }
+
+/** The customer typed just a code ("DIWALI10" or "code diwali10"): apply it without AI. */
+async function typedCode(shop: Shop, customer: Customer, text: string): Promise<string | null> {
+  const m = text.match(/^\s*(?:(?:discount|promo|coupon)?\s*code\s*[:\-]?\s*)?([A-Za-z0-9][A-Za-z0-9 -]{2,19})\s*[.!]?\s*$/i);
+  if (!m || !/\d|^[A-Z0-9 -]+$/.test(m[1].trim())) return null; // codes have a digit or are typed in capitals
+  const found = await findCode(shop.id, m[1]);
+  if (!found) return null;
+  const cart = await getCart(shop.id, customer.id);
+  const r = checkCode(found, cart.items.length ? cartTotal(cart.items) : Number(found.min_order));
+  if (!r.ok) return `Sorry 🙏 ${r.reason}`;
+  await saveCart(customer.id, { coupon: found.code });
+  if (!cart.items.length) return `🏷️ Code *${found.code}* saved: ${describeCode(found)}. It will be applied when you order. Tap *See items in stock* to start shopping.`;
+  const fee = feeFor(shop, cart.delivery);
+  const total = cartTotal(cart.items) - r.amount + fee;
+  return `🏷️ Code *${found.code}* applied: -${rupees(r.amount)}\nNew total: *${rupees(total)}*${cart.delivery.method ? "" : " + delivery if you choose home delivery"}`;
+}
+
+/** The customer tapped a star row: save it on their latest delivered order. */
+async function saveRating(customer: Customer, rating: number): Promise<string | null> {
+  const { data: o } = await db()
+    .from("orders")
+    .select("id, shop_id, customer_id, order_number, delivery")
+    .eq("customer_id", customer.id)
+    .eq("status", "delivered")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!o) return null;
+  try {
+    await saveReview({ id: o.id, shop_id: o.shop_id, customer_id: o.customer_id, name: o.delivery?.name || customer.name || "" }, rating);
+  } catch (e) {
+    console.warn("[review] not saved (run 015_growth.sql?):", (e as Error).message);
+    return "Thank you for your feedback! 🙏";
+  }
+  return rating >= 4
+    ? `Thank you for the ${rating}⭐ rating! 🙏 It means a lot to us.\n\nWould you like to add a few words for other customers? Write them here: ${trackUrl(o)}#review`
+    : `Thank you for telling us 🙏 We're sorry it wasn't better. The shop will look into it.\n\nYou can tell us what went wrong here: ${trackUrl(o)}#review`;
+}
+
+/** Ask for a star rating after delivery (only inside WhatsApp's 24-hour window). */
+export const RATING_ASK = (n: number) => `How was your order #${n}? Please rate us, it helps our small shop a lot 🙏`;
+export { RATING_OPTIONS };
 
 /** "Track my order": the latest order in detail (with a pay QR if unpaid), older ones in one line. */
 async function trackOrders(shop: Shop, customer: Customer): Promise<{ reply: string; photos: Photo[] }> {
@@ -669,7 +783,8 @@ export async function handleCustomerMessage(opts: {
     !customer.last_message_at || Date.now() - new Date(customer.last_message_at).getTime() > 12 * 3600_000;
   // "🛒 Order JVS-48213" from the shop page: swap the code for the full cart so the bot (and the dashboard) see the items.
   const link = opts.text ? await findCartLink(shop.id, opts.text) : null;
-  if (link) opts = { ...opts, text: cartLinkText(link) };
+  const linkCode = link ? (opts.text!.match(/code\s*[:\-]?\s*([A-Za-z0-9-]{3,20})/i)?.[1] ?? "") : "";
+  if (link) opts = { ...opts, text: cartLinkText(link) + (linkCode ? `\nDiscount code: ${linkCode}` : "") };
   const text = opts.text ?? "[customer sent a non-text message]";
 
   const { error } = await db()
@@ -707,8 +822,13 @@ export async function handleCustomerMessage(opts: {
   const choice = opts.text ? matchMenu(opts.text) : null;
   const fulfil = opts.text && !link ? fulfilChoice(opts.text) : null;
   let fulfilReply: string | null = null;
-  if (link) {
-    ({ reply, options } = await startCheckout(shop, customer, link.items));
+  let codeReply: string | null = null;
+  const rating = opts.text ? ratingFrom(opts.text) : null;
+  let rated: string | null = null;
+  if (rating && (rated = await saveRating(customer, rating))) {
+    reply = rated;
+  } else if (link) {
+    ({ reply, options } = await startCheckout(shop, customer, link.items, linkCode));
   } else if (fulfil && (fulfilReply = await chooseFulfilment(shop, customer, fulfil))) {
     reply = fulfilReply;
   } else if (choice === "track" || (opts.text && !choice && isTrackRequest(opts.text))) {
@@ -757,6 +877,8 @@ export async function handleCustomerMessage(opts: {
   } else if (/^\s*stop\s*$/i.test(opts.text)) {
     await db().from("customers").update({ opted_in: false }).eq("id", customer.id);
     reply = "You won't receive offers from us any more. You can still message us any time to order.";
+  } else if ((codeReply = await typedCode(shop, customer, opts.text))) {
+    reply = codeReply;
   } else if ((quick = await quickConfirm(shop, customer, opts.text))) {
     ({ reply, photos } = quick);
   } else {

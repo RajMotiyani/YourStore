@@ -1,5 +1,7 @@
+import { Fragment } from "react";
 import { brandStyle } from "@/lib/theme";
 import { rupees } from "@/lib/types";
+import { submitReview } from "./actions";
 import { stepIndex, stepTimes, trackSteps, when, type TrackedOrder } from "@/lib/tracking";
 
 /** The tracking page layout (data is loaded by page.tsx). */
@@ -9,12 +11,16 @@ export function TrackView({
   imageFor,
   qr,
   upiLink,
+  review = null,
+  reviewNote,
 }: {
   o: TrackedOrder;
   shop: any;
   imageFor: (productId: string, variant?: string | null) => string;
   qr: string | null;
   upiLink: string | null;
+  review?: { rating: number; comment: string } | null;
+  reviewNote?: string;
 }) {
   const now = stepIndex(o.status);
   const STEPS = trackSteps(o);
@@ -82,6 +88,29 @@ export function TrackView({
           </div>
         )}
 
+        {o.status === "delivered" && (
+          <div className="tr-card tr-review" id="review">
+            <h2 style={{ marginTop: 0 }}>{review ? "Thanks for your review! ⭐" : "How was your order?"}</h2>
+            {reviewNote === "thanks" && <p className="notice ok">✓ Thank you! Your review is saved.</p>}
+            {reviewNote === "missing" && <p className="notice">Please tap the stars to choose a rating.</p>}
+            {reviewNote === "error" && <p className="notice">Sorry, your review couldn&apos;t be saved right now. Please try again later.</p>}
+            <form action={submitReview}>
+              <input type="hidden" name="id" value={o.id} />
+              <div className="tr-stars" role="radiogroup" aria-label="Rating">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <Fragment key={n}>
+                    <input type="radio" name="rating" id={`star${n}`} value={n} defaultChecked={review?.rating === n} required />
+                    <label htmlFor={`star${n}`} title={`${n} star${n > 1 ? "s" : ""}`}>★</label>
+                  </Fragment>
+                ))}
+              </div>
+              <textarea name="comment" maxLength={600} defaultValue={review?.comment ?? ""} placeholder="Tell others what you liked (optional)" />
+              <button className="btn">{review ? "Update review" : "Send review"}</button>
+            </form>
+            <p className="muted" style={{ marginBottom: 0 }}>Your first name and review may be shown on the shop&apos;s page.</p>
+          </div>
+        )}
+
         {unpaid && (
           <div className="tr-card tr-pay">
             <h2 style={{ marginTop: 0 }}>Pay {rupees(o.total)} to confirm your order</h2>
@@ -125,9 +154,16 @@ export function TrackView({
           })}
           <div className="sf-total">
             <div className="row"><span>Items</span><span className="spacer" /><span>{rupees(o.subtotal)}</span></div>
+            {Number(o.discount) > 0 && <div className="row muted"><span>Discount{o.discount_code ? ` (${o.discount_code})` : ""}</span><span className="spacer" /><span>-{rupees(Number(o.discount))}</span></div>}
             <div className="row muted"><span>Delivery</span><span className="spacer" /><span>{rupees(o.delivery_fee)}</span></div>
             <div className="row"><b>Total</b><span className="spacer" /><b>{rupees(o.total)}</b></div>
           </div>
+          {!unpaid && !cancelled && (
+            <div className="row" style={{ marginTop: 12 }}>
+              <a className="btn secondary-link" href={`/bill/${o.id}`}>🧾 View bill</a>
+              <a className="btn secondary-link" href={`/bill/${o.id}/pdf?n=${o.order_number}`}>Download PDF</a>
+            </div>
+          )}
         </div>
 
         <div className="tr-card">

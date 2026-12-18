@@ -34,7 +34,8 @@ export async function sendWhatsAppMenu(
   shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
   to: string,
   body: string,
-  options: string[]
+  options: string[],
+  button = "Menu"
 ) {
   const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
   if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
@@ -56,7 +57,7 @@ export async function sendWhatsAppMenu(
         type: "list",
         body: { text: body.slice(0, 4096) },
         action: {
-          button: "Menu",
+          button: button.slice(0, 20),
           sections: [{ title: "Options", rows: options.slice(0, 10).map((t, i) => ({ id: `menu_${i}`, title: t.slice(0, 24) })) }],
         },
       },
@@ -86,6 +87,30 @@ export async function sendWhatsAppImage(
     }),
   });
   if (!res.ok) throw new Error(`WhatsApp image send failed (${res.status}): ${await res.text()}`);
+  return res.json();
+}
+
+/** Send a file (public URL), e.g. a PDF bill. */
+export async function sendWhatsAppDocument(
+  shop: Pick<Shop, "wa_phone_number_id" | "wa_access_token">,
+  to: string,
+  link: string,
+  filename: string,
+  caption = ""
+) {
+  const token = shop.wa_access_token || process.env.WHATSAPP_ACCESS_TOKEN;
+  if (!shop.wa_phone_number_id || !token) throw new Error("WhatsApp is not connected for this shop.");
+  const res = await fetch(`${GRAPH()}/${shop.wa_phone_number_id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "document",
+      document: { link, filename, caption: caption.slice(0, 1000) },
+    }),
+  });
+  if (!res.ok) throw new Error(`WhatsApp document send failed (${res.status}): ${await res.text()}`);
   return res.json();
 }
 

@@ -3,7 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { confirmationText, verifyRazorpaySignature } from "@/lib/payments";
 import { sendOrderUpdate } from "@/lib/whatsapp";
 import { trackUrl } from "@/lib/tracking";
-import { notifyOwner, takeStock } from "@/lib/agent";
+import { countDiscount, notifyOwner, takeStock } from "@/lib/agent";
+import { sendBill } from "@/lib/bill";
 import { rupees } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -39,6 +40,7 @@ export async function POST(req: Request) {
   const shop = order.shops;
   const customer = order.customers;
   const stock = await takeStock(order.items ?? []);
+  await countDiscount(order, 1);
   if (!stock.ok && !customer.is_test)
     await notifyOwner(shop, `⚠️ Order #${order.order_number} was paid, but "${stock.item}" had already sold out. Please contact the customer.`);
   const thanks = confirmationText(order);
@@ -54,6 +56,7 @@ export async function POST(req: Request) {
     } catch (e) {
       console.warn("[razorpay] customer notify failed", e);
     }
+    if (shop.auto_bill !== false) await sendBill(shop, order, customer).catch((e) => console.warn("[razorpay] bill not sent", e));
     await notifyOwner(shop, `💰 Order #${order.order_number} is PAID and confirmed (${rupees(order.total)}) by ${customer.name || "+" + customer.wa_number}.`);
   }
   await db.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: thanks });

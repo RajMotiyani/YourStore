@@ -13,8 +13,9 @@ export const metadata: Metadata = { title: "Track your order", robots: { index: 
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
-export default async function TrackPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TrackPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ review?: string }> }) {
   const { id } = await params;
+  const { review: reviewNote } = await searchParams;
   if (!isUuid(id)) notFound();
   const db = supabaseAdmin() as any;
   const { data: order } = await db.from("orders").select("*, shops(*)").eq("id", id).maybeSingle();
@@ -31,6 +32,7 @@ export default async function TrackPage({ params }: { params: Promise<{ id: stri
   };
 
   const unpaid = o.status === "awaiting_payment";
+  const { data: review } = o.status === "delivered" ? await db.from("reviews").select("rating, comment").eq("order_id", o.id).maybeSingle() : { data: null };
   return (
     <TrackView
       o={o}
@@ -38,6 +40,8 @@ export default async function TrackPage({ params }: { params: Promise<{ id: stri
       imageFor={imageFor}
       qr={unpaid && !o.payment_url ? paymentQrUrl(shop, o) : null}
       upiLink={unpaid && shop.upi_id ? upiUri(shop, o) : null}
+      review={review ?? null}
+      reviewNote={reviewNote}
     />
   );
 }

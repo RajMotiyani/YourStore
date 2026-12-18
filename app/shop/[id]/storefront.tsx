@@ -23,7 +23,13 @@ export type PublicShop = {
   color?: string;
   /** Sample shop: browsing works, ordering is turned off. */
   demo?: boolean;
+  /** Customer reviews (hidden ones left out). */
+  rating?: { avg: number; count: number; latest: { rating: number; comment: string; name: string; date: string }[] } | null;
+  /** The shop has at least one discount code, so show the code box in the cart. */
+  hasCodes?: boolean;
 };
+
+const starText = (n: number) => "★★★★★".slice(0, Math.round(n)) + "☆☆☆☆☆".slice(0, 5 - Math.round(n));
 
 type P = Product & { created_at: string };
 type Line = { key: string; product_id: string; name: string; variant: string | null; price: number; qty: number; image: string };
@@ -172,6 +178,11 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
           <div className="sf-brand">
             <b>{shop.name}</b>
             {shop.city && <span className="muted"> · {shop.city}</span>}
+            {shop.rating && (
+              <a href="#reviews" className="sf-rating" aria-label={`Rated ${shop.rating.avg} out of 5 by ${shop.rating.count} customers`}>
+                <span className="stars">★</span> {shop.rating.avg.toFixed(1)} <span className="muted">({shop.rating.count})</span>
+              </a>
+            )}
           </div>
           <input
             className="sf-search"
@@ -295,6 +306,24 @@ export function Storefront({ shop, products, initialQuery }: { shop: PublicShop;
                 );
               })}
             </div>
+          )}
+
+          {shop.rating && shop.rating.latest.length > 0 && (
+            <section id="reviews" className="sf-reviews">
+              <h2>
+                <span className="stars">{starText(shop.rating.avg)}</span> {shop.rating.avg.toFixed(1)}{" "}
+                <span className="muted">· {shop.rating.count} {shop.rating.count === 1 ? "review" : "reviews"}</span>
+              </h2>
+              <div className="sf-review-list">
+                {shop.rating.latest.map((r, i) => (
+                  <figure key={i} className="sf-review">
+                    <span className="stars">{starText(r.rating)}</span>
+                    <blockquote>{r.comment}</blockquote>
+                    <figcaption className="muted">{r.name} · {new Date(r.date).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </section>
           )}
 
           <footer className="sf-foot muted">
@@ -486,6 +515,8 @@ function ProductView({ p, label, onClose, onAdd }: { p: P; label: string; onClos
 
 function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Line[]; setQty: (key: string, qty: number) => void; onClose: () => void }) {
   const [sending, startSend] = useTransition();
+  const [code, setCode] = useState("");
+  const cleanCode = code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
   const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
   const message = [
     "Hi! I'd like to order these from your shop page:",
@@ -493,7 +524,8 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
     ...cart.map((l) => `${l.qty} x ${l.name}${l.variant ? ` (${l.variant})` : ""} - ${rupees(l.price * l.qty)}`),
     "",
     `Items total: ${rupees(subtotal)}`,
-  ].join("\n");
+    cleanCode ? `Discount code: ${cleanCode}` : "",
+  ].filter((x, i, a) => x !== "" || i < a.length - 1).join("\n");
   const waLink = shop.whatsapp ? `https://wa.me/${waNumber(shop.whatsapp)}?text=${encodeURIComponent(message)}` : "";
   const [opening, setOpening] = useState(false);
   // Save the cart and send a short code ("🛒 Order JVS-48213"): one tap on Send for the customer.
@@ -506,7 +538,7 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
     try {
       const r = await createCart(shop.id, cart.map((l) => ({ product_id: l.product_id, variant: l.variant, qty: l.qty })));
       if (r) {
-        const short = `🛒 Order ${r.code}\n${r.count} ${r.count === 1 ? "item" : "items"} · ${rupees(r.total)}`;
+        const short = `🛒 Order ${r.code}\n${r.count} ${r.count === 1 ? "item" : "items"} · ${rupees(r.total)}${cleanCode ? `\nCode: ${cleanCode}` : ""}`;
         href = `https://wa.me/${waNumber(shop.whatsapp)}?text=${encodeURIComponent(short)}`;
       }
     } catch {
@@ -557,6 +589,13 @@ function CartView({ shop, cart, setQty, onClose }: { shop: PublicShop; cart: Lin
               <div className="row muted"><span>Delivery</span><span className="spacer" /><span>{rupees(shop.delivery_fee)}</span></div>
               <div className="row"><b>Total</b><span className="spacer" /><b>{rupees(subtotal + shop.delivery_fee)}</b></div>
             </div>
+            {shop.hasCodes && !shop.demo && (
+              <label className="sf-code">
+                <span className="muted">Discount code (optional)</span>
+                <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. DIWALI10" maxLength={20} autoComplete="off" style={{ textTransform: "uppercase" }} />
+                {cleanCode && <span className="muted">The shop&apos;s assistant checks the code and takes it off your total on WhatsApp.</span>}
+              </label>
+            )}
             {shop.demo ? (
               <p className="notice">This is a demo shop, so ordering is turned off. In a real shop, this button sends the cart on WhatsApp.</p>
             ) : waLink ? (

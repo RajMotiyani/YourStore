@@ -7,6 +7,7 @@ import { Storefront, type PublicShop } from "./storefront";
 import { demoShop } from "@/lib/demo";
 import { brandColor } from "@/lib/theme";
 import { fetchBotNumber } from "@/lib/whatsapp";
+import { shopReviews } from "@/lib/reviews";
 
 // The public shop page customers open from WhatsApp. No login needed.
 // Only public fields are passed to the browser (see "pub" below): never tokens or owner details.
@@ -51,6 +52,16 @@ async function orderNumber(s: any): Promise<string> {
   return bot || saved;
 }
 
+/** Reviews and whether any discount code is on (both need 015_growth.sql; missing = none). */
+async function extras(shopId: string) {
+  const db = supabaseAdmin() as any;
+  const [rating, { count }] = await Promise.all([
+    shopReviews(shopId),
+    db.from("discount_codes").select("id", { count: "exact", head: true }).eq("shop_id", shopId).eq("active", true),
+  ]);
+  return { rating, hasCodes: (count ?? 0) > 0 };
+}
+
 export default async function ShopPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ q?: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
@@ -72,6 +83,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     optionsLabel: businessType(s.business_type).optionsLabel || "Options",
     demo: Boolean(s.demo),
     color: brandColor(s),
+    ...(s.demo ? {} : await extras(s.id)),
   };
   return <Storefront shop={pub} products={data.products} initialQuery={q ?? ""} />;
 }

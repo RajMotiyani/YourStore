@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { saveShipment, setBotPaused, setOrderStatus } from "./actions";
+import { saveShipment, sendBillNow, setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
 import { GettingStarted } from "./getting-started";
 import type { SetupStep } from "@/lib/onboarding";
@@ -106,6 +106,13 @@ export function OrdersView({
         <div className="db-stat"><span>{t("Last 7 days")}</span><b>{inr(salesWeek)}</b></div>
         <div className="db-stat"><span>{t("New orders today")}</span><b>{ordersToday}</b></div>
       </div>
+
+      <nav className="db-biz" aria-label={t("Business")}>
+        <Link href="/dashboard/reports"><b>📊</b>{t("Sales report")}</Link>
+        <Link href="/dashboard/customers"><b>👥</b>{t("Customers")}</Link>
+        <Link href="/dashboard/discounts"><b>🏷️</b>{t("Discount codes")}</Link>
+        <Link href="/dashboard/reviews"><b>⭐</b>{t("Reviews")}</Link>
+      </nav>
 
       {paused.length > 0 && (
         <div className="card db-paused">
@@ -228,6 +235,7 @@ function OrderCard({ o, t }: { o: OrderRow; t: T }) {
             <span>{rupees(i.price * i.qty)}</span>
           </li>
         ))}
+        {Number(o.discount) > 0 && <li className="muted"><span>🏷️ {t("Discount")}{o.discount_code ? ` (${o.discount_code})` : ""}</span><span>-{rupees(Number(o.discount))}</span></li>}
         {Number(o.delivery_fee) > 0 && <li className="muted"><span>{t("Delivery")}</span><span>{rupees(o.delivery_fee)}</span></li>}
         <li className="db-order-total"><span>{t("Total")}</span><b>{rupees(o.total)}</b></li>
       </ul>
@@ -303,8 +311,15 @@ function OrderCard({ o, t }: { o: OrderRow; t: T }) {
           </form>
           <div className="row">
             <a href={`/track/${o.id}`} target="_blank" rel="noreferrer">{t("Tracking page ↗")}</a>
+            <a href={`/bill/${o.id}`} target="_blank" rel="noreferrer">{t("🧾 Bill ↗")}</a>
             {o.payment_url && <a href={o.payment_url} target="_blank" rel="noreferrer">{t("Payment link ↗")}</a>}
           </div>
+          {["paid", "preparing", "out_for_delivery", "delivered"].includes(o.status) && (
+            <form action={sendBillNow}>
+              <input type="hidden" name="id" value={o.id} />
+              <button className="secondary">{t("🧾 Send bill on WhatsApp")}</button>
+            </form>
+          )}
         </details>
       </footer>
     </article>

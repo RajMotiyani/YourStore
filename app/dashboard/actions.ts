@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { fetchBotNumber, sendWhatsAppText, sendWhatsAppImage, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
+import { fetchBotNumber, sendWhatsAppText, sendWhatsAppImage, sendWhatsAppMenu, sendOrderUpdate, inServiceWindow, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
 
 /** Show a yellow note on the Orders page (a thrown error would show a blank error page in production). */
 function warnOwner(msg: string): never {
@@ -20,8 +20,9 @@ function templateHint(msg: string) {
   return msg.slice(0, 200);
 }
 import { confirmationText } from "@/lib/payments";
+import { isGstin, sendBill } from "@/lib/bill";
 import { trackUrl } from "@/lib/tracking";
-import { getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
+import { RATING_ASK, RATING_OPTIONS, countDiscount, getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
 import { ORDER_STATUSES, STATUS_LABEL, TEST_NUMBER, shipmentLines, type OrderStatus, type Shipment, type Variant } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -74,6 +75,14 @@ export async function saveSettings(form: FormData) {
     if (["light", "dark", "auto"].includes(mode)) theme.theme_mode = mode;
     const { error: themeErr } = await supabase.from("shops").update(theme).eq("id", shop.id);
     if (themeErr) warn = "Your colours weren't saved. Run supabase/009_theme.sql in Supabase (SQL Editor), then save again.";
+  }
+  if (form.has("gstin")) {
+    const gstin = str(form, "gstin").toUpperCase().replace(/\s/g, "");
+    if (gstin && !isGstin(gstin)) warn = (warn ? warn + " " : "") + "The GST number doesn't look right (it has 15 letters and numbers, like 23ABCDE1234F1Z5), so it wasn't saved.";
+    const bills: Record<string, unknown> = { bill_address: str(form, "bill_address").slice(0, 300), auto_bill: form.get("auto_bill") === "on" };
+    if (!gstin || isGstin(gstin)) bills.gstin = gstin;
+    const { error: bErr } = await supabase.from("shops").update(bills).eq("id", shop.id);
+    if (bErr) warn = (warn ? warn + " " : "") + "Your bill details weren't saved. Run supabase/015_growth.sql in Supabase (SQL Editor), then save again.";
   }
   if (form.has("welcome_message")) {
     const { error: wErr } = await supabase.from("shops").update({ welcome_message: str(form, "welcome_message").slice(0, 1000) }).eq("id", shop.id);
@@ -276,8 +285,12 @@ export async function setOrderStatus(form: FormData) {
   if (order && !STOCK_TAKEN.includes(before.status) && STOCK_TAKEN.includes(status)) {
     const r = await takeStock(before.items ?? []);
     if (!r.ok) stockWarning = r.item;
+    await countDiscount(before, 1);
   }
-  if (order && status === "cancelled" && STOCK_TAKEN.includes(before.status)) await releaseItems(before.items ?? []);
+  if (order && status === "cancelled" && STOCK_TAKEN.includes(before.status)) {
+    await releaseItems(before.items ?? []);
+    await countDiscount(before, -1);
+  }
 
   // Pickup orders: "ready for pickup" / "collected" instead of delivery wording.
   const pickup = order?.delivery?.method === "pickup";
@@ -303,6 +316,23 @@ export async function setOrderStatus(form: FormData) {
         sendWarning = templateHint((e as Error).message);
       }
     }
+  }
+  // After delivery, ask for a rating with tappable stars (the tracking page also has a review form).
+  if (order && status === "delivered" && !sendWarning) {
+    const ask = RATING_ASK(order.order_number);
+    const isTest = order.customers?.is_test;
+    if (isTest || inServiceWindow(order.customers?.last_message_at)) {
+      let sent = !!isTest;
+      if (!isTest) sent = await sendWhatsAppMenu(shop, order.customers.wa_number, ask, RATING_OPTIONS, "⭐ Rate us").then(() => true, (e) => (console.warn("rating ask not sent:", e.message), false));
+      if (sent) {
+        const { error: oErr } = await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: ask, options: RATING_OPTIONS });
+        if (oErr) await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: ask });
+      }
+    }
+  }
+  // The bill goes with the payment confirmation (Settings → Bills can turn this off).
+  if (order && status === "paid" && shop.auto_bill !== false && !order.customers?.is_test) {
+    await sendBill(shop, order, order.customers).catch((e) => console.warn("bill not sent:", (e as Error).message));
   }
   revalidatePath("/dashboard");
   const warnings: string[] = [];
@@ -375,6 +405,24 @@ export async function saveShipment(form: FormData) {
   }
   revalidatePath("/dashboard");
   if (sendWarning) warnOwner(`Courier details saved for order #${order?.order_number}, but the WhatsApp message didn't reach the customer. ${sendWarning}`);
+}
+
+/** "Send bill" on an order card. */
+export async function sendBillNow(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const { data: order } = await supabase.from("orders").select("id, order_number, status, customer_id, customers(wa_number, is_test, last_message_at)").eq("id", str(form, "id")).eq("shop_id", shop.id).single();
+  if (!order) warnOwner("Order not found.");
+  const c = (order as any).customers;
+  let how: string;
+  try {
+    how = await sendBill(shop, order as any, c);
+  } catch (e) {
+    warnOwner(`The bill for order #${order.order_number} wasn't sent. ${templateHint((e as Error).message)}`);
+  }
+  await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: `🧾 Bill for order #${order.order_number} sent.` });
+  revalidatePath("/dashboard");
+  if (how === "late")
+    warnOwner(`WhatsApp only allows sending files within 24 hours of the customer's last message. The customer can still open the bill from their order tracking link, or you can share it: open the order's "Bill" link and send it yourself.`);
 }
 
 // ---------- chats ----------
