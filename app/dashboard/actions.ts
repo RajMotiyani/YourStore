@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { fetchBotNumber, sendWhatsAppText, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
+import { fetchBotNumber, sendWhatsAppText, sendWhatsAppImage, sendOrderUpdate, ORDER_UPDATE_TEMPLATE } from "@/lib/whatsapp";
 
 /** Show a yellow note on the Orders page (a thrown error would show a blank error page in production). */
 function warnOwner(msg: string): never {
@@ -22,7 +22,7 @@ function templateHint(msg: string) {
 import { confirmationText } from "@/lib/payments";
 import { trackUrl } from "@/lib/tracking";
 import { getOrCreateCustomer, handleCustomerMessage, releaseItems, STOCK_TAKEN, takeStock } from "@/lib/agent";
-import { ORDER_STATUSES, STATUS_LABEL, TEST_NUMBER, type OrderStatus, type Variant } from "@/lib/types";
+import { ORDER_STATUSES, STATUS_LABEL, TEST_NUMBER, shipmentLines, type OrderStatus, type Shipment, type Variant } from "@/lib/types";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -313,6 +313,68 @@ export async function setOrderStatus(form: FormData) {
   if (sendWarning)
     warnings.push(`Order #${order?.order_number} is marked ${STATUS_LABEL[status]}, but the WhatsApp update didn't reach the customer. ${sendWarning}`);
   if (warnings.length) warnOwner(warnings.join(" "));
+}
+
+/** Courier details for a shipped order: saves them, moves the order to "out for delivery" and tells the customer. */
+export async function saveShipment(form: FormData) {
+  const { supabase, shop, user } = await getOwnerShop();
+  const id = str(form, "id");
+  const { data: before } = await supabase.from("orders").select("*").eq("id", id).eq("shop_id", shop.id).single();
+  if (!before) throw new Error("Order not found");
+  if (["awaiting_payment", "cancelled"].includes(before.status)) warnOwner("Courier details can be added once the order is paid.");
+  const courier = (str(form, "courier_other") || str(form, "courier")).slice(0, 80);
+  const awb = str(form, "awb").replace(/\s+/g, " ").slice(0, 60);
+  let link = str(form, "link").slice(0, 500);
+  if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
+  if (link) {
+    try { new URL(link); } catch { warnOwner("The tracking link doesn't look right. Copy the full link from the courier's website or SMS."); }
+  }
+  const old: Partial<Shipment> = before.shipment ?? {};
+  let receipt_url = form.get("remove_receipt") === "on" ? "" : old.receipt_url ?? "";
+  const photo = form.get("receipt");
+  if (photo instanceof File && photo.size > 0) receipt_url = await uploadPhoto(supabase, user.id, photo);
+  if (!courier && !awb && !link && !receipt_url) warnOwner("Add at least the courier name, the tracking number, a link or the receipt photo.");
+  const shipment: Shipment = { courier, awb, link, receipt_url, shipped_at: old.shipped_at || new Date().toISOString() };
+
+  const patch: Record<string, unknown> = { shipment };
+  const moving = ["paid", "preparing"].includes(before.status);
+  if (moving) {
+    patch.status = "out_for_delivery";
+    if ("status_history" in before)
+      patch.status_history = [...(Array.isArray(before.status_history) ? before.status_history : []), { status: "out_for_delivery", at: new Date().toISOString() }];
+  }
+  const { data: order, error } = await supabase.from("orders").update(patch).eq("id", id).select("*, customers(wa_number, is_test, last_message_at)").single();
+  if (error) warnOwner(error.message.includes("shipment") ? "Run supabase/014_shipment.sql in Supabase first." : error.message);
+
+  const notify = form.get("notify") !== "off";
+  let sendWarning = "";
+  if (order && notify) {
+    const changed = old.awb !== awb || old.courier !== courier || old.link !== link;
+    const text = [
+      `🚚 Your order #${order.order_number} has been ${changed && old.shipped_at ? "updated with new courier details" : "shipped"}!`,
+      ...shipmentLines(shipment),
+      receipt_url ? "Courier receipt photo below 👇" : "",
+      `Order details: ${trackUrl(order)}`,
+    ].filter(Boolean).join("\n");
+    await supabase.from("messages").insert({ shop_id: shop.id, customer_id: order.customer_id, role: "bot", body: text });
+    if (!order.customers?.is_test) {
+      try {
+        const how = await sendOrderUpdate(shop, order.customers.wa_number, {
+          lastMessageAt: order.customers.last_message_at,
+          fullText: text,
+          orderNumber: order.order_number,
+          statusLine: `Shipped${courier ? ` by ${courier}` : ""}${awb ? `, tracking number ${awb}` : ""} 🚚`,
+          trackLink: trackUrl(order),
+        });
+        if (how === "text" && receipt_url) await sendWhatsAppImage(shop, order.customers.wa_number, receipt_url, `Courier receipt · Order #${order.order_number}`).catch(() => {});
+      } catch (e) {
+        console.warn("shipment update not sent:", (e as Error).message);
+        sendWarning = templateHint((e as Error).message);
+      }
+    }
+  }
+  revalidatePath("/dashboard");
+  if (sendWarning) warnOwner(`Courier details saved for order #${order?.order_number}, but the WhatsApp message didn't reach the customer. ${sendWarning}`);
 }
 
 // ---------- chats ----------

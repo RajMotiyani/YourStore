@@ -1,5 +1,5 @@
 // Order tracking: the progress steps, the tracking page link and the chat text.
-import { isPickup, rupees, statusLabel, type Order, type OrderStatus } from "./types";
+import { isPickup, rupees, shipmentLines, statusLabel, type Order, type OrderStatus } from "./types";
 
 export type StatusEvent = { status: OrderStatus; at: string };
 export type TrackedOrder = Order & { status_history?: StatusEvent[] | null };
@@ -66,7 +66,8 @@ export function orderStatusText(o: TrackedOrder) {
     const t = i <= now && times[s.status] ? ` · ${when(times[s.status])}` : "";
     return `${mark} ${s.label}${t}`;
   }).join("\n");
-  return `${head}\n\n${steps}\n\nTrack it here: ${trackUrl(o)}`;
+  const ship = o.shipment && !isPickup(o) ? shipmentLines(o.shipment) : [];
+  return `${head}\n\n${steps}${ship.length ? `\n\n🚚 ${ship.join("\n")}` : ""}\n\nTrack it here: ${trackUrl(o)}`;
 }
 
 /** One line per order, for older orders. */

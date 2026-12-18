@@ -238,6 +238,22 @@ const HI: Record<string, string> = {
   "☀️ Light": "☀️ लाइट",
   "🌙 Dark": "🌙 डार्क",
   "📱 Same as my phone": "📱 फ़ोन जैसा",
+  "Courier": "कूरियर",
+  "AWB": "AWB",
+  "Courier tracking ↗": "कूरियर ट्रैकिंग ↗",
+  "Receipt photo ↗": "रसीद की फ़ोटो ↗",
+  "🚚 Add courier details": "🚚 कूरियर की जानकारी डालें",
+  "🚚 Edit courier details": "🚚 कूरियर की जानकारी बदलें",
+  "Courier company": "कूरियर कंपनी",
+  "Choose…": "चुनें…",
+  "Other courier (type the name)": "दूसरी कूरियर (नाम लिखें)",
+  "Tracking number (AWB / consignment no.)": "ट्रैकिंग नंबर (AWB / कंसाइनमेंट नंबर)",
+  "Tracking link (optional)": "ट्रैकिंग लिंक (ज़रूरी नहीं)",
+  "Photo of the courier receipt (optional)": "कूरियर रसीद की फ़ोटो (ज़रूरी नहीं)",
+  "Remove the saved receipt photo": "सेव की हुई रसीद फ़ोटो हटाएँ",
+  "Send these details to the customer on WhatsApp": "यह जानकारी ग्राहक को WhatsApp पर भेजें",
+  "Save courier details": "कूरियर जानकारी सेव करें",
+  "The order will move to Out for delivery.": "ऑर्डर 'डिलीवरी पर' में चला जाएगा।",
 };
 
 /** Translate one English string, filling {vars}. */

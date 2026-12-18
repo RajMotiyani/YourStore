@@ -66,6 +66,22 @@ export function TrackView({
           )}
         </div>
 
+        {o.shipment && o.delivery?.method !== "pickup" && !cancelled && (o.shipment.courier || o.shipment.awb || o.shipment.link || o.shipment.receipt_url) && (
+          <div className="tr-card tr-ship">
+            <h2 style={{ marginTop: 0 }}>🚚 Shipped by courier</h2>
+            {o.shipment.courier && <p className="tr-ship-row"><span className="muted">Courier</span><b>{o.shipment.courier}</b></p>}
+            {o.shipment.awb && <p className="tr-ship-row"><span className="muted">Tracking number (AWB)</span><b className="tr-awb">{o.shipment.awb}</b></p>}
+            {o.shipment.shipped_at && <p className="tr-ship-row"><span className="muted">Shipped</span><span>{when(o.shipment.shipped_at)}</span></p>}
+            {o.shipment.link && <a className="btn" href={o.shipment.link} target="_blank" rel="noreferrer">Track on the courier&apos;s website</a>}
+            {o.shipment.receipt_url && (
+              <a href={o.shipment.receipt_url} target="_blank" rel="noreferrer" className="tr-receipt">
+                <img src={o.shipment.receipt_url} alt="Courier receipt" />
+                <span className="muted">Courier receipt (tap to open)</span>
+              </a>
+            )}
+          </div>
+        )}
+
         {unpaid && (
           <div className="tr-card tr-pay">
             <h2 style={{ marginTop: 0 }}>Pay {rupees(o.total)} to confirm your order</h2>

@@ -134,7 +134,18 @@ export type Order = {
   payment_url: string | null;
   paid_at: string | null;
   created_at: string;
+  shipment?: Shipment | null;
 };
+
+/** Courier details the shop adds when it ships an order. */
+export type Shipment = { courier: string; awb: string; link: string; receipt_url: string; shipped_at: string };
+
+export const COURIERS = ["India Post (Speed Post)", "Delhivery", "Blue Dart", "DTDC", "Shiprocket", "Xpressbees", "Ecom Express", "Shadowfax", "Ekart", "Professional Couriers", "Trackon", "Local delivery person"];
+
+/** Customer-facing lines describing a shipment (no Markdown). */
+export function shipmentLines(s: Shipment) {
+  return [s.courier && `Courier: ${s.courier}`, s.awb && `Tracking number (AWB): ${s.awb}`, s.link && `Track with courier: ${s.link}`].filter(Boolean) as string[];
+}
 
 export const ORDER_STATUSES = [
   "awaiting_payment",

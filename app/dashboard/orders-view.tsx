@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { setBotPaused, setOrderStatus } from "./actions";
+import { saveShipment, setBotPaused, setOrderStatus } from "./actions";
 import { ShareShop } from "./share";
 import { GettingStarted } from "./getting-started";
 import type { SetupStep } from "@/lib/onboarding";
 import { translator, type Lang, type T } from "@/lib/i18n";
-import { ORDER_STATUSES, STATUS_LABEL, availableQty, statusLabel, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
+import { COURIERS, ORDER_STATUSES, STATUS_LABEL, availableQty, statusLabel, rupees, type Order, type OrderStatus, type Product } from "@/lib/types";
 
 export type OrderRow = Order & { customers: { id: string; name: string; wa_number: string; is_test: boolean } };
 
@@ -239,6 +239,15 @@ function OrderCard({ o, t }: { o: OrderRow; t: T }) {
         </div>
       )}
 
+      {o.shipment && (o.shipment.courier || o.shipment.awb || o.shipment.link || o.shipment.receipt_url) && (
+        <div className="db-ship">
+          <b>🚚 {o.shipment.courier || t("Courier")}</b>
+          {o.shipment.awb && <span> · {t("AWB")} <code>{o.shipment.awb}</code></span>}
+          {o.shipment.link && <> · <a href={o.shipment.link} target="_blank" rel="noreferrer">{t("Courier tracking ↗")}</a></>}
+          {o.shipment.receipt_url && <> · <a href={o.shipment.receipt_url} target="_blank" rel="noreferrer">{t("Receipt photo ↗")}</a></>}
+        </div>
+      )}
+
       <footer>
         {next && (
           <form action={setOrderStatus}>
@@ -246,6 +255,41 @@ function OrderCard({ o, t }: { o: OrderRow; t: T }) {
             <input type="hidden" name="status" value={next.to} />
             <button className="db-next" title={next.hint}>{t(next.label)}</button>
           </form>
+        )}
+        {!pickup && ["paid", "preparing", "out_for_delivery", "delivered"].includes(o.status) && (
+          <details className="db-more db-ship-form" open={false}>
+            <summary>{o.shipment ? t("🚚 Edit courier details") : t("🚚 Add courier details")}</summary>
+            <form action={saveShipment} className="db-ship-fields">
+              <input type="hidden" name="id" value={o.id} />
+              <label>{t("Courier company")}
+                <select name="courier" defaultValue={COURIERS.includes(o.shipment?.courier ?? "") ? o.shipment?.courier : ""}>
+                  <option value="">{t("Choose…")}</option>
+                  {COURIERS.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              <label>{t("Other courier (type the name)")}
+                <input name="courier_other" defaultValue={o.shipment?.courier && !COURIERS.includes(o.shipment.courier) ? o.shipment.courier : ""} placeholder="e.g. Maruti Courier" />
+              </label>
+              <label>{t("Tracking number (AWB / consignment no.)")}
+                <input name="awb" defaultValue={o.shipment?.awb ?? ""} placeholder="e.g. EK123456789IN" autoComplete="off" />
+              </label>
+              <label>{t("Tracking link (optional)")}
+                <input name="link" type="url" defaultValue={o.shipment?.link ?? ""} placeholder="https://…" />
+              </label>
+              <label>{t("Photo of the courier receipt (optional)")}
+                <input name="receipt" type="file" accept="image/*" />
+              </label>
+              {o.shipment?.receipt_url && (
+                <label className="row" style={{ margin: 0 }}><input type="checkbox" name="remove_receipt" style={{ width: "auto" }} /> {t("Remove the saved receipt photo")}</label>
+              )}
+              <label className="row" style={{ margin: 0 }}>
+                <input type="checkbox" name="notify" value="on" defaultChecked style={{ width: "auto" }} /> {t("Send these details to the customer on WhatsApp")}
+              </label>
+              <input type="hidden" name="notify" value="off" />
+              <button>{t("Save courier details")}</button>
+              {["paid", "preparing"].includes(o.status) && <span className="muted">{t("The order will move to Out for delivery.")}</span>}
+            </form>
+          </details>
         )}
         <details className="db-more">
           <summary>{t("More")}</summary>

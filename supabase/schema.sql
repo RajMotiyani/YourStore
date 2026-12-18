@@ -281,3 +281,5 @@ alter table app_errors enable row level security;
 grant select, insert, delete on app_errors to service_role;
 
 alter table shop_billing add column if not exists reminded_at timestamptz;
+
+alter table orders add column if not exists shipment jsonb;

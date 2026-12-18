@@ -685,3 +685,17 @@ a.lg-card:hover { border-color: var(--brand); box-shadow: 0 6px 18px rgba(55,48,
 .adm-problems ul { margin: 8px 0 0; padding-left: 18px; }
 .adm-problems li { margin-bottom: 6px; }
 .adm-err { font-size: 12px; word-break: break-word; }
+
+/* Courier details */
+.db-ship { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--brand-soft, #eef7f5); font-size: 14px; word-break: break-word; }
+.db-ship code { font-size: 13px; }
+.db-ship-form summary { font-weight: 600; }
+.db-ship-fields { display: grid; gap: 10px; margin-top: 10px; }
+.db-ship-fields > label { display: grid; gap: 4px; font-size: 13px; margin: 0; }
+.db-ship-fields button { justify-self: start; }
+.db-ship-fields > label.row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.tr-ship-row { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; flex-wrap: wrap; }
+.tr-awb { user-select: all; letter-spacing: .5px; }
+.tr-ship .btn { margin-top: 10px; }
+.tr-receipt { display: block; margin-top: 14px; text-decoration: none; }
+.tr-receipt img { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 4px; }
