@@ -356,6 +356,13 @@ const HI: Record<string, string> = {
   "In stock, but no one bought them. Try a new photo, a better price, or a discount code.": "स्टॉक में हैं, पर किसी ने नहीं खरीदे। नई फ़ोटो, बेहतर दाम या डिस्काउंट कोड आज़माएँ।",
   "Only paid orders count. Test orders are left out.": "सिर्फ़ पेड ऑर्डर गिने जाते हैं। टेस्ट ऑर्डर शामिल नहीं हैं।",
   "See all →": "सब देखें →",
+  "Make background white (like Amazon)": "बैकग्राउंड सफ़ेद करें (Amazon जैसा)",
+  "The first time, your phone downloads about {mb} MB once. Use Wi-Fi if you can.": "पहली बार आपका फ़ोन लगभग {mb} MB एक बार डाउनलोड करेगा। हो सके तो Wi-Fi इस्तेमाल करें।",
+  "Downloading the photo cleaner… {pct}%": "फ़ोटो क्लीनर डाउनलोड हो रहा है… {pct}%",
+  "Making the background white… please wait": "बैकग्राउंड सफ़ेद किया जा रहा है… कृपया रुकें",
+  "Couldn't clean this photo. The original photo will be used.": "यह फ़ोटो साफ़ नहीं हो पाई। असली फ़ोटो ही इस्तेमाल होगी।",
+  "Before": "पहले",
+  "After": "बाद में",
 };
 
 /** Translate one English string, filling {vars}. */

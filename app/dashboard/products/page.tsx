@@ -1,4 +1,5 @@
 import Link from "next/link";
+import WhitePhoto from "./white-photo";
 import { getOwnerShop } from "@/lib/shop";
 import { getT } from "@/lib/lang";
 import { businessType } from "@/lib/businessTypes";
@@ -60,10 +61,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             </div>
           )}
           <div className="field"><label>{t("Category")}</label><input name="category" defaultValue={editing?.category} placeholder={bt.categoryPlaceholder} /></div>
-          <div className="field">
-            <label>{editing?.image_url ? t("Photo (choose a new one to replace)") : t("Photo (optional, under 5 MB)")}</label>
-            <input name="photo" type="file" accept="image/*" />
-          </div>
+          <WhitePhoto label={editing?.image_url ? t("Photo (choose a new one to replace)") : t("Photo (optional, under 5 MB)")} />
         </div>
         {editing?.image_url && (
           <div className="row" style={{ marginBottom: 12 }}>
