@@ -206,19 +206,6 @@ const TOOLS: ToolDef[] = [
   {
     type: "function",
     function: {
-      name: "send_product_photo",
-      description:
-        "Send the photo of a product (or of one option, e.g. a colour) to the customer. Use when they ask to see it, or when showing 1-3 suggestions. Only works for products marked 'has photo'.",
-      parameters: {
-        type: "object",
-        properties: { product_id: { type: "string" }, variant: { type: "string" } },
-        required: ["product_id"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "remove_from_cart",
       description: "Remove a product (optionally only one option of it) from the cart.",
       parameters: {
@@ -327,18 +314,6 @@ async function runTool(name: string, args: any, ctx: ToolContext): Promise<strin
       });
       await saveCart(customer.id, { items });
       return "Added.\n" + (await summary(items, cart.delivery));
-    }
-    case "send_product_photo": {
-      const p = products.find((x) => x.id === args.product_id);
-      if (!p) return "Error: no product with that id.";
-      const v = findVariant(p, args.variant, true);
-      const url = v?.image_url || p.image_url;
-      if (!url) return `No photo available for ${p.name}. Describe it in words instead.`;
-      if (ctx.photos.length >= 3) return "Photo limit reached for this reply.";
-      const label = v ? `${p.name} (${v.name})` : p.name;
-      if (!ctx.photos.some((x) => x.url === url)) ctx.photos.push({ url, caption: `${label} - ${rupees(priceFor(p, v?.name))}` });
-      const note = v && !v.image_url ? ` This is the main photo; tell the customer the ${v.name} option looks the same in a different colour/size.` : "";
-      return `Photo of ${label} will be sent right after your message. Don't paste any link.${note}`;
     }
     case "remove_from_cart": {
       const v = String(args.variant ?? "").toLowerCase();
@@ -468,8 +443,7 @@ function systemPrompt(shop: Shop, products: Product[]) {
             })
             .join("; ")}`
         : "";
-      const photo = p.image_url || (p.variants ?? []).some((v) => v.image_url) ? " | has photo" : "";
-      return `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""} | ${stock}${opts}${photo}${
+      return `- id=${p.id} | ${p.name}${p.category ? ` [${p.category}]` : ""} | ${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""} | ${stock}${opts}${
         p.description ? ` | ${p.description}` : ""
       }`;
     })
@@ -502,12 +476,12 @@ ${shop.shop_phone ? `- Shop phone (for calls): ${shop.shop_phone}` : ""}
 ${shop.instagram ? `- Instagram: ${shop.instagram}` : ""}
 ${shop.offers ? `- Current offers (you may tell customers about them): ${shop.offers}` : ""}
 - Discounts only come from discount codes. When the customer gives a code, call apply_discount_code. Never invent codes or discounts, and never apply an offer yourself.
-- Shop page with photos, filters and a cart: ${shopPageUrl(shop)} . Share this link when the customer wants to browse everything, see the full catalogue or many photos. If they send an order from the shop page, check it with add_to_cart for each item and continue as normal.
+- Shop page with photos, filters and a cart: ${shopPageUrl(shop)} . Customers see photos and stock only on this page. Whenever they ask to see a product, its photo, colours or designs, reply briefly and share this link. Never describe a photo you cannot see. If they send an order from the shop page, check it with add_to_cart for each item and continue as normal.
 - If the customer asks about an order they already placed (status, delivery, where is it), tell them to tap *Track my order* or type *track*.
 - A menu of buttons (see items in stock, track my order, offers, call the shop, Instagram) is added after your greeting automatically. Do not list these options yourself.
 
 HOW TO SELL:
-1. Answer questions about products using the catalogue. Suggest 1-3 relevant items, and use send_product_photo when the customer wants to see them.
+1. Answer questions about products using the catalogue. Suggest 1-3 relevant items. You cannot send photos: for photos, share the shop page link.
 2. When the customer wants something, call add_to_cart. If the product has options, ask which one first. Never sell SOLD OUT items or more than "N left".
 3. Ask if they want *home ${dw}* (fee ${rupees(Number(shop.delivery_fee) || 0)}) or *pick up from the shop* (no fee), unless view_cart shows it is already chosen.
    - Home ${dw}: collect name, full address with pincode and preferred date/time.
