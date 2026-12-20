@@ -356,6 +356,11 @@ const HI: Record<string, string> = {
   "In stock, but no one bought them. Try a new photo, a better price, or a discount code.": "स्टॉक में हैं, पर किसी ने नहीं खरीदे। नई फ़ोटो, बेहतर दाम या डिस्काउंट कोड आज़माएँ।",
   "Only paid orders count. Test orders are left out.": "सिर्फ़ पेड ऑर्डर गिने जाते हैं। टेस्ट ऑर्डर शामिल नहीं हैं।",
   "See all →": "सब देखें →",
+  "WhatsApp messages this month": "इस महीने के WhatsApp मैसेज",
+  "of {n} free": "{n} मुफ़्त में से",
+  "{n} over the free limit. Meta charges about ₹{cost} for these (₹0.115 each, plus tax).": "मुफ़्त सीमा से {n} ज़्यादा। इनके लिए Meta लगभग ₹{cost} लेगा (₹0.115 प्रति मैसेज, टैक्स अलग)।",
+  "Almost at the free limit. After {n}, Meta charges ₹0.115 per message.": "मुफ़्त सीमा लगभग पूरी। {n} के बाद Meta हर मैसेज का ₹0.115 लेता है।",
+  "Bot and your replies to customers. Meta gives {n} free each month; after that it charges ₹0.115 per message. Messages from customers are always free.": "ग्राहकों को बॉट और आपके जवाब। Meta हर महीने {n} मुफ़्त देता है; उसके बाद ₹0.115 प्रति मैसेज। ग्राहकों के मैसेज हमेशा मुफ़्त हैं।",
 };
 
 /** Translate one English string, filling {vars}. */

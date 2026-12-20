@@ -4,6 +4,8 @@ import { getT } from "@/lib/lang";
 import { rupees } from "@/lib/types";
 import { RANGES, asRange, rangeBounds, summarise, type ReportOrder } from "@/lib/reports";
 import { BusinessTabs } from "../business-tabs";
+import { UsageCard } from "../usage-card";
+import { monthUsage } from "@/lib/usage";
 
 export const metadata = { title: "Sales report" };
 
@@ -16,6 +18,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { t } = await getT();
   const { from, to } = rangeBounds(range);
   // All orders are needed to know who is a returning customer; 5000 covers a small shop's history.
+  const usageP = monthUsage(supabase, shop.id);
   const { data } = await supabase
     .from("orders")
     .select("id, order_number, status, items, subtotal, discount, discount_code, delivery_fee, total, delivery, paid_at, created_at, customer_id, customers(name, wa_number, is_test)")
@@ -24,11 +27,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     .limit(5000);
   const r = summarise((data ?? []) as unknown as ReportOrder[], from, to);
   const max = Math.max(1, ...r.days.map((d) => d.total));
+  const usage = await usageP;
 
   return (
     <>
       <h1>{t("Business")}</h1>
       <BusinessTabs active="/dashboard/reports" t={t} />
+      <UsageCard u={usage} t={t} />
       <nav className="db-chips">
         {RANGES.map((x) => (
           <Link key={x.id} href={`/dashboard/reports?range=${x.id}`} className={`db-chip${x.id === range ? " on" : ""}`}>{t(x.label)}</Link>

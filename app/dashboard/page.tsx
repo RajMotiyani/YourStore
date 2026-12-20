@@ -2,7 +2,9 @@ import { getOwnerShop } from "@/lib/shop";
 import type { Product } from "@/lib/types";
 import { OrdersView, type OrderRow } from "./orders-view";
 import { setupSteps } from "@/lib/onboarding";
-import { getLang } from "@/lib/lang";
+import { getLang, getT } from "@/lib/lang";
+import { monthUsage } from "@/lib/usage";
+import { UsageCard } from "./usage-card";
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; saved?: string; warn?: string; q?: string }> }) {
   const { status, saved, warn, q } = await searchParams;
@@ -19,8 +21,12 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     supabase.from("customers").select("id", { count: "exact", head: true }).eq("shop_id", shop.id).eq("is_test", true).not("last_message_at", "is", null),
   ]);
   const lang = await getLang();
+  // Warn on the home page only when the shop is near or over Meta's free messages.
+  const [usage, { t }] = await Promise.all([monthUsage(supabase, shop.id), getT()]);
   const steps = setupSteps(shop, (products ?? []).length, (testChats ?? 0) > 0);
   return (
+    <>
+    {usage.pct >= 80 && <UsageCard u={usage} t={t} compact />}
     <OrdersView
       shop={shop}
       lang={lang}
@@ -33,5 +39,6 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       saved={saved}
       warn={warn}
     />
+    </>
   );
 }
