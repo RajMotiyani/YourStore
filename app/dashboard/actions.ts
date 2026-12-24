@@ -472,3 +472,26 @@ export async function resetTestChat() {
   await supabase.from("customers").delete().eq("shop_id", shop.id).eq("wa_number", TEST_NUMBER);
   revalidatePath("/dashboard/test-chat");
 }
+
+/**
+ * Delete a customer's number from the shop: their chat, cart and orders go with it.
+ * Refused while they have a paid order that is not delivered yet, so a paying
+ * customer's order can't vanish by mistake.
+ */
+export async function deleteCustomer(form: FormData) {
+  const { supabase, shop } = await getOwnerShop();
+  const id = str(form, "customer_id");
+  const { data: customer } = await supabase.from("customers").select("id").eq("id", id).eq("shop_id", shop.id).maybeSingle();
+  if (!customer) redirect("/dashboard/chats");
+  const { count } = await supabase
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("customer_id", id)
+    .in("status", ["paid", "preparing", "out_for_delivery"]);
+  if (count) redirect(`/dashboard/chats/${id}?warn=open_orders`);
+  const { error } = await supabase.from("customers").delete().eq("id", id).eq("shop_id", shop.id);
+  if (error) redirect(`/dashboard/chats/${id}?warn=${encodeURIComponent(error.message.slice(0, 300))}`);
+  revalidatePath("/dashboard/chats");
+  revalidatePath("/dashboard");
+  redirect("/dashboard/chats?deleted=1");
+}

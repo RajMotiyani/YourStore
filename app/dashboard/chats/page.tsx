@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getOwnerShop } from "@/lib/shop";
 import { getT } from "@/lib/lang";
 
-export default async function ChatsPage() {
+export default async function ChatsPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams;
   const { supabase, shop } = await getOwnerShop();
   const { data } = await supabase
     .from("customers")
@@ -15,6 +16,7 @@ export default async function ChatsPage() {
   const { t } = await getT();
   return (
     <>
+      {deleted && <div className="notice">{t("Number deleted.")}</div>}
       <h1>{t("Chats")}</h1>
       {customers.length === 0 ? (
         <p className="muted">{t("No customer chats yet. They appear here once customers message your WhatsApp number.")}</p>

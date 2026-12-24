@@ -778,3 +778,6 @@ label.db-check { display: flex; align-items: center; gap: 8px; font-size: 14px; 
 .db-biz { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .db-biz a { font-size: 12px; padding: 8px 4px; }
 @media (max-width: 420px) { .db-biz { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .db-biz a { font-size: 11px; } }
+.db-delete { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 12px; }
+.db-delete summary { cursor: pointer; color: var(--bad); width: fit-content; }
+.db-delete form p { margin: 10px 0; }

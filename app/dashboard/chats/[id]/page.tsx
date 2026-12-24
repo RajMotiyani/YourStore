@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOwnerShop } from "@/lib/shop";
-import { ownerReply, setBotPaused } from "../../actions";
+import { deleteCustomer, ownerReply, setBotPaused } from "../../actions";
 import { Messages } from "../../messages";
 import { inServiceWindow } from "@/lib/whatsapp";
 
@@ -18,6 +18,9 @@ export default async function ChatPage({
   const { data: customer } = await supabase.from("customers").select("*").eq("id", id).eq("shop_id", shop.id).maybeSingle();
   if (!customer) notFound();
   const windowClosed = !customer.is_test && !inServiceWindow(customer.last_message_at);
+  const { data: orders } = await supabase.from("orders").select("status").eq("customer_id", id);
+  const orderCount = orders?.length ?? 0;
+  const openOrders = (orders ?? []).filter((o) => ["paid", "preparing", "out_for_delivery"].includes(o.status)).length;
   const { data: messages } = await supabase
     .from("messages")
     .select("id, role, body, created_at, image_url")
@@ -30,7 +33,10 @@ export default async function ChatPage({
       {warn === "window" && (
         <div className="notice">⚠️ Not sent. This customer's last message was over 24 hours ago, and WhatsApp only allows replies within 24 hours. Ask them to message you first, or wait until they do.</div>
       )}
-      {warn && warn !== "window" && <div className="notice">⚠️ Not sent: {warn.slice(0, 300)}</div>}
+      {warn === "open_orders" && (
+        <div className="notice">⚠️ Not deleted. This customer has a paid order that isn&apos;t delivered yet. Mark it Delivered or Cancelled first, then you can delete the number.</div>
+      )}
+      {warn && warn !== "window" && warn !== "open_orders" && <div className="notice">⚠️ Not sent: {warn.slice(0, 300)}</div>}
       <p style={{ margin: "0 0 6px" }}><Link href="/dashboard/chats">← All chats</Link></p>
       <h1>{customer.name || "+" + customer.wa_number}</h1>
       {windowClosed && !warn && (
@@ -55,6 +61,22 @@ export default async function ChatPage({
         <button>Send</button>
       </form>
       <p className="muted">WhatsApp only lets you send free messages within 24 hours of the customer&apos;s last message.</p>
+      <details className="db-delete">
+        <summary>🗑 Delete this number</summary>
+        {openOrders > 0 ? (
+          <p className="muted">This customer has {openOrders} paid order{openOrders > 1 ? "s" : ""} that {openOrders > 1 ? "aren't" : "isn't"} delivered yet. Mark {openOrders > 1 ? "them" : "it"} Delivered or Cancelled first.</p>
+        ) : (
+          <form action={deleteCustomer}>
+            <input type="hidden" name="customer_id" value={id} />
+            <p>
+              This removes +{customer.wa_number} and the whole chat from DukaanBot
+              {orderCount > 0 ? <>, <b>along with their {orderCount} order{orderCount > 1 ? "s" : ""}</b> (these also disappear from your sales reports)</> : null}.
+              It can&apos;t be undone. If this number messages your shop again, it will show up as a new chat.
+            </p>
+            <button className="danger">Yes, delete this number</button>
+          </form>
+        )}
+      </details>
     </>
   );
 }

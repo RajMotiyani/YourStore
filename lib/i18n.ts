@@ -356,6 +356,7 @@ const HI: Record<string, string> = {
   "In stock, but no one bought them. Try a new photo, a better price, or a discount code.": "स्टॉक में हैं, पर किसी ने नहीं खरीदे। नई फ़ोटो, बेहतर दाम या डिस्काउंट कोड आज़माएँ।",
   "Only paid orders count. Test orders are left out.": "सिर्फ़ पेड ऑर्डर गिने जाते हैं। टेस्ट ऑर्डर शामिल नहीं हैं।",
   "See all →": "सब देखें →",
+  "Number deleted.": "नंबर हटा दिया गया।",
 };
 
 /** Translate one English string, filling {vars}. */
